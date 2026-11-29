@@ -356,3 +356,12 @@ Mình kiểm tra từng điểm trong code trước khi sửa. Có một điểm
 - Test Robolectric cho `AlarmService` và `AlarmScheduler`.
 - Thử trên điện thoại thật: khởi động lại máy, Doze, FCM thật, micro.
 
+## OCR: sửa 2 lỗi tách thuốc đã biết (30/11/2026)
+
+- Vẫn đọc chữ bằng ML Kit ngay trên máy. Tiếng Việt nằm trong nhóm "Supported" của ML Kit; chọn ML Kit vì miễn phí, chạy được khi mất mạng, và ảnh toa thuốc (có tên, chẩn đoán) không rời điện thoại. Chỉ cân nhắc VietOCR/PaddleOCR tự chạy trên máy chủ, hoặc dịch vụ trả phí, nếu thử với giấy tờ thật mà kết quả kém.
+- Bộ tách thuốc `baseline-rules-v2`:
+  - Hóa đơn đánh số mà không có dấu chấm thì bỏ số thứ tự.
+  - Tên và hàm lượng in trên hai dòng của vỏ hộp thì ghép lại.
+  - Dòng chỉ có hàm lượng không bao giờ bị coi là tên thuốc.
+- Đã thêm 2 mẫu dev và sửa nhãn `pk06`. Chi tiết và lưu ý về việc nhóm test không còn "chưa từng thấy" hai kiểu lỗi này nằm trong `ai-service/evaluation/REPORT.md`.
+

@@ -126,3 +126,16 @@ def test_ocr_reading_a_zero_as_the_letter_o_is_repaired():
     assert (item["name"], item["strength"], item["quantity"], item["days"]) == ("Metformin", "500mg", 60, 30)
     [word] = parse("PACKAGE", "Omeprazol 20mg\nHộp 2 vỉ x 7 viên")
     assert word["name"] == "Omeprazol"  # letters in words stay letters
+
+
+def test_invoice_row_numbers_without_a_dot_are_not_part_of_the_name():
+    items = parse("INVOICE", "STT Ten hang SL Thanh tien\n1 Amlodipin 5mg 3 vi 30.000\n12 Losartan 50mg 2 vi 40.000")
+    assert [(i["name"], i["strength"], i["quantity"]) for i in items] == [("Amlodipin", "5mg", 3), ("Losartan", "50mg", 2)]
+
+
+def test_package_name_and_strength_on_two_lines_are_read_together():
+    items = parse("PACKAGE", "Atorvastatin\n20 mg\nHộp 3 vỉ x 10 viên nén bao phim")
+    assert [(i["name"], i["strength"], i["quantity"]) for i in items] == [("Atorvastatin", "20mg", 30)]
+    # A strength line under a noise line (e.g. "Thành phần") is not glued to it.
+    items = parse("PACKAGE", "Calci D3\nThành phần:\n500 mg\nHộp 6 vỉ x 10 viên")
+    assert items[0]["name"] == "Calci D3"

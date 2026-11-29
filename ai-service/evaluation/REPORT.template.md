@@ -6,7 +6,7 @@ Chạy lại: `python -X utf8 -m evaluation.evaluate --split all --write` trong 
 
 Cách tính: thuốc được ghép theo tên (không phân biệt dấu, hoa thường). Với thuốc ghép được, mỗi trường so khớp chính xác; trường mà giấy tờ không ghi thì phải để trống mới tính là đúng. **Tự bịa** đếm số lần đoán liều hoặc giờ uống khi giấy không ghi, phải bằng 0.
 
-## Bản nền (luật, `baseline-rules-v1`)
+## Bản nền (luật, `baseline-rules-v2`)
 
 ### Nhóm dev
 

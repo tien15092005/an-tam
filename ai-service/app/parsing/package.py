@@ -14,8 +14,23 @@ NOISE = re.compile(
 PACK_COUNT = re.compile(rf"(?:hop|lo|chai|tuyp)\s*(?:(\d+)\s*vi\s*x\s*)?(\d+)\s*{FORMS}")
 
 
+STRENGTH_ONLY = re.compile(rf"^\W*{STRENGTH}\W*$")
+
+
+def _join_split_strength(lines: list[str]) -> list[str]:
+    """Boxes often print the name big and the strength on the next line ("Atorvastatin" / "20 mg")."""
+    out: list[str] = []
+    for ln in lines:
+        prev = out[-1] if out else None
+        if prev is not None and STRENGTH_ONLY.match(norm(ln)) and not re.search(STRENGTH, norm(prev))                 and re.search(r"[a-z]{3,}", norm(prev)) and not NOISE.match(norm(prev)):
+            out[-1] = f"{prev} {ln.strip()}"
+        else:
+            out.append(ln)
+    return out
+
+
 def parse_package(text: str) -> list[dict]:
-    lines = [ln for ln in lines_of(text) if not is_personal(ln)]
+    lines = _join_split_strength([ln for ln in lines_of(text) if not is_personal(ln)])
     quantity = None
     for ln in lines:
         m = PACK_COUNT.search(norm(ln))
@@ -24,7 +39,9 @@ def parse_package(text: str) -> list[dict]:
             break
 
     # The name is the first line that carries a strength (or, failing that, the most prominent short line).
-    candidates = [ln for ln in lines if re.search(STRENGTH, norm(ln)) and not NOISE.match(norm(ln))]
+    # A line that is only a strength ("500 mg") has no name in it and is never the name line.
+    candidates = [ln for ln in lines if re.search(STRENGTH, norm(ln)) and not NOISE.match(norm(ln))
+                  and not STRENGTH_ONLY.match(norm(ln))]
     if not candidates:
         candidates = [ln for ln in lines if not NOISE.match(norm(ln)) and re.search(r"[a-z]{4,}", norm(ln))
                       and not PACK_COUNT.search(norm(ln)) and len(ln) <= 40]

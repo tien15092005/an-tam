@@ -54,4 +54,4 @@ class ParseResponse(BaseModel):
 @app.post("/v1/documents/parse", dependencies=[Depends(require_service_token)])
 def parse_document(req: ParseRequest) -> ParseResponse:
     """Suggestions only; nothing here is logged (the text may describe someone's illness)."""
-    return ParseResponse(items=[ParsedItem(**i) for i in parse(req.document_type, req.text)], engine="baseline-rules-v1")
+    return ParseResponse(items=[ParsedItem(**i) for i in parse(req.document_type, req.text)], engine="baseline-rules-v2")

@@ -11,6 +11,9 @@ SKIP = re.compile(
     r"phuong thuc|tien mat|chuyen khoan|the|in luc|website|hotline)"
 )
 UNIT_WORDS = r"(?:hop|vi|vien|goi|chai|lo|tuyp|ong|cai)"
+# "1 Amlodipin 5mg 3 vi": a row number with no dot or bracket, then the name. Only a short number followed by a
+# space and a letter, so a name that itself starts with digits (rare) is not cut.
+BARE_ROW_NUMBER = re.compile(r"^\s*\d{1,2}\s+(?=[^\W\d_])")
 PRICE = re.compile(r"\d{1,3}(?:[.,]\d{3})+(?:\s*(?:d|vnd|dong))?|\d+\s*(?:d|vnd|dong)\b")
 
 
@@ -20,6 +23,7 @@ def parse_invoice(text: str) -> list[dict]:
         if is_personal(ln):
             continue
         body = ITEM_START.sub("", ln).strip()
+        body = BARE_ROW_NUMBER.sub("", body).strip()
         n = norm(body)
         if SKIP.match(n) or not re.search(r"[a-z]{3,}", n):
             continue
