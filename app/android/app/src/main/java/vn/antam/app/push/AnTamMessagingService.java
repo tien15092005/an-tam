@@ -25,7 +25,17 @@ public class AnTamMessagingService extends FlutterFirebaseMessagingService {
         String kind = message.getData().get("kind");
         if (("SCHEDULE_CHANGED".equals(kind) || "DOSE_MARKED".equals(kind)) && BackgroundSync.isEnabled(this)) {
             Log.i("AnTamSync", "push " + kind + ": syncing now");
-            BackgroundSync.runFromAlarm(getApplicationContext(), () -> { });
+            // onMessageReceived runs on a worker thread and the system keeps the process alive while it runs:
+            // wait for the sync (up to 20 s) so a strict battery saver does not freeze it halfway.
+            java.util.concurrent.CountDownLatch finished = new java.util.concurrent.CountDownLatch(1);
+            BackgroundSync.runFromAlarm(getApplicationContext(), finished::countDown);
+            try {
+                if (!finished.await(20, java.util.concurrent.TimeUnit.SECONDS)) {
+                    Log.w("AnTamSync", "push sync still running after 20 s");
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 }

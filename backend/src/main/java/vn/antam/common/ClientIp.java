@@ -20,7 +20,18 @@ public final class ClientIp {
     static final String HEADER = "CF-Connecting-IP";
     static final String DEFAULT_TRUSTED = "127.0.0.0/8,::1/128,172.16.0.0/12";
 
-    private static final List<Cidr> TRUSTED = parse(System.getenv().getOrDefault("TRUSTED_PROXIES", DEFAULT_TRUSTED));
+    private static final List<Cidr> TRUSTED = trustedFromEnvironment();
+
+    /** A mistyped TRUSTED_PROXIES must not break login and pairing: bad entries are skipped, none left = default. */
+    private static List<Cidr> trustedFromEnvironment() {
+        String spec = System.getenv().getOrDefault("TRUSTED_PROXIES", DEFAULT_TRUSTED);
+        List<Cidr> parsed = parse(spec);
+        if (parsed.isEmpty()) {
+            org.slf4j.LoggerFactory.getLogger(ClientIp.class).warn("TRUSTED_PROXIES has no valid network; using {}", DEFAULT_TRUSTED);
+            return parse(DEFAULT_TRUSTED);
+        }
+        return parsed;
+    }
 
     private ClientIp() {
     }
@@ -46,17 +57,25 @@ public final class ClientIp {
         }
     }
 
+    /** Valid networks of a comma-separated list; malformed entries (bad address, prefix out of range) are left out. */
     static List<Cidr> parse(String spec) {
-        return Arrays.stream(spec.split(",")).map(String::trim).filter(s -> !s.isEmpty()).map(Cidr::of).toList();
+        return Arrays.stream(spec.split(",")).map(String::trim).filter(s -> !s.isEmpty())
+                .map(Cidr::tryOf).filter(java.util.Objects::nonNull).toList();
     }
 
     /** One network such as 172.16.0.0/12. */
     record Cidr(byte[] network, int prefix) {
-        static Cidr of(String text) {
-            String[] parts = text.split("/");
-            byte[] net = InetAddress.ofLiteral(parts[0]).getAddress();
-            int prefix = parts.length > 1 ? Integer.parseInt(parts[1]) : net.length * 8;
-            return new Cidr(net, prefix);
+        static Cidr tryOf(String text) {
+            try {
+                String[] parts = text.split("/");
+                if (parts.length > 2 || parts[0].isBlank()) return null;
+                byte[] net = InetAddress.ofLiteral(parts[0]).getAddress();
+                int prefix = parts.length > 1 ? Integer.parseInt(parts[1].trim()) : net.length * 8;
+                if (prefix < 0 || prefix > net.length * 8) return null;
+                return new Cidr(net, prefix);
+            } catch (IllegalArgumentException e) {
+                return null; // includes NumberFormatException
+            }
         }
 
         boolean contains(byte[] ip) {

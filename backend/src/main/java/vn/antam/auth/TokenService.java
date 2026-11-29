@@ -105,6 +105,12 @@ public class TokenService {
         RefreshToken current = refreshTokens.findForUpdate(secrets.hashToken(refreshToken == null ? "" : refreshToken))
                 .orElseThrow(TokenService::invalidSession);
         if (current.wasRotated()) {
+            // The phone ended on purpose further down this token's chain (lost phone signed out, a new phone paired):
+            // tell this copy to wipe itself, and never treat it as theft, which would sign out the new phone too.
+            RefreshToken last = lastInChain(current);
+            if (last.isRevoked() && last.getRevokeReason() != null && Reason.valueOf(last.getRevokeReason()).wipesPhone()) {
+                throw signedOut();
+            }
             RefreshToken next = current.getReplacedBy() == null ? null
                     : refreshTokens.findByIdForUpdate(current.getReplacedBy()).orElse(null);
             boolean lostReply = next != null && !next.wasRotated() && !next.isRevoked()
@@ -127,6 +133,17 @@ public class TokenService {
         Issued issued = issueSaving(user, current.getDeviceName());
         current.rotate(now, issued.token().getId());
         return issued.pair();
+    }
+
+    /** Follows "exchanged for" links to the newest token of this session (bounded, in case of bad data). */
+    private RefreshToken lastInChain(RefreshToken start) {
+        RefreshToken t = start;
+        for (int i = 0; i < 1000 && t.getReplacedBy() != null; i++) {
+            RefreshToken n = refreshTokens.findById(t.getReplacedBy()).orElse(null);
+            if (n == null) break;
+            t = n;
+        }
+        return t;
     }
 
     @Transactional

@@ -17,15 +17,30 @@ PACK_COUNT = re.compile(rf"(?:hop|lo|chai|tuyp)\s*(?:(\d+)\s*vi\s*x\s*)?(\d+)\s*
 STRENGTH_ONLY = re.compile(rf"^\W*{STRENGTH}\W*$")
 
 
+def _is_name_line(ln: str) -> bool:
+    """A line that can be the medicine's name: has letters, no strength, and is not noise, a pack size or a form."""
+    n = norm(ln)
+    return (bool(re.search(r"[a-z]{3,}", n)) and not re.search(STRENGTH, n) and not NOISE.match(n)
+            and not PACK_COUNT.search(n) and not re.match(rf"^\W*{FORMS}\b", n))
+
+
 def _join_split_strength(lines: list[str]) -> list[str]:
-    """Boxes often print the name big and the strength on the next line ("Atorvastatin" / "20 mg")."""
+    """Boxes often print the name big and the strength further down ("Atorvastatin" / "20 mg"), sometimes with
+    the dosage form or the pack size in between ("Viên nén bao phim", "Hộp 15 vỉ x 12 viên"). The strength joins
+    the nearest name line within three lines above it, never a form or pack line."""
     out: list[str] = []
     for ln in lines:
-        prev = out[-1] if out else None
-        if prev is not None and STRENGTH_ONLY.match(norm(ln)) and not re.search(STRENGTH, norm(prev))                 and re.search(r"[a-z]{3,}", norm(prev)) and not NOISE.match(norm(prev)):
-            out[-1] = f"{prev} {ln.strip()}"
-        else:
-            out.append(ln)
+        if STRENGTH_ONLY.match(norm(ln)):
+            for i in range(len(out) - 1, max(-1, len(out) - 4), -1):
+                if _is_name_line(out[i]):
+                    out[i] = f"{out[i]} {ln.strip()}"
+                    break
+                if re.search(STRENGTH, norm(out[i])) or NOISE.match(norm(out[i])):
+                    break  # another medicine's line, or "Thành phần:" whose amounts are not the product's strength
+            else:
+                out.append(ln)
+            continue
+        out.append(ln)
     return out
 
 

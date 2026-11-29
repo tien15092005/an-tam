@@ -317,7 +317,7 @@ Mình kiểm tra từng điểm trong code trước khi sửa. Có một điểm
 - **Màn Kiểm tra máy:**
   - Ô tổng quan tính cả lỗi múi giờ.
   - Chỉ hiện "Đang nhỏ hơn một nửa" khi âm lượng thật sự nhỏ.
-  - Xin quyền thông báo trước, chỉ mở cài đặt khi vẫn bị từ chối.
+  - ~~Xin quyền thông báo trước, chỉ mở cài đặt khi vẫn bị từ chối.~~ **Đính chính:** mục này thực ra chưa được áp dụng ở lần sửa này (lệnh thay thế không khớp với code nhưng không báo lỗi). Đã sửa thật ở mục 01/12/2026 bên dưới.
 - **Rời gia đình:** người con duy nhất cũng thấy nút rời gia đình (máy chủ sẽ hỏi xác nhận xóa gia đình).
 - **Lỗi 401 cùng lúc:** nhiều request cùng gặp lỗi 401 thì chỉ làm mới phiên một lần.
 - **Thiết bị:** gửi đúng nền tảng (iPhone hay Android) và tên thiết bị.
@@ -364,4 +364,42 @@ Mình kiểm tra từng điểm trong code trước khi sửa. Có một điểm
   - Tên và hàm lượng in trên hai dòng của vỏ hộp thì ghép lại.
   - Dòng chỉ có hàm lượng không bao giờ bị coi là tên thuốc.
 - Đã thêm 2 mẫu dev và sửa nhãn `pk06`. Chi tiết và lưu ý về việc nhóm test không còn "chưa từng thấy" hai kiểu lỗi này nằm trong `ai-service/evaluation/REPORT.md`.
+
+## Sửa theo bản review thứ ba (01/12/2026)
+
+Đối chiếu với code: mọi điểm đều đúng. Một điểm là lỗi do mình báo sai: commit `8cbef7c` ghi đã sửa nút xin quyền thông báo nhưng code chưa đổi (đã đính chính ở mục trên).
+
+**Phiên đăng nhập**
+- **Máy cũ gửi lại token đã đổi:** nếu phiên đã kết thúc có chủ đích ở cuối chuỗi token (mất máy, ghép máy mới), máy chủ trả `device_signed_out` để máy cũ tự xóa dữ liệu. Trước đây trường hợp này bị coi là token bị đánh cắp, làm đăng xuất luôn cả máy mới.
+- **Sự kiện đặt lại mật khẩu:** đặt lại mật khẩu xong được ghi `PASSWORD_RESET` vào `audit_logs`.
+- **Cảnh báo trong app:** API mới `GET /api/me/account-events`. Tab Gia đình hiện thẻ đỏ khi có người tạo mã đặt lại mật khẩu cho mình hoặc mật khẩu vừa bị đặt lại trong 7 ngày, kể cả khi chưa bật Firebase.
+
+**Báo thức và đồng bộ**
+- **Con đánh dấu giúp khi máy đang kêu:** `answered` (chạy cả trong đồng bộ nền) tắt luôn báo thức đang kêu nếu mọi liều đang kêu đã có câu trả lời.
+- **Đăng xuất hoặc bị xóa từ xa:** lệnh mới `cancelAll` hủy mọi báo thức đã lưu (cả hoãn và nhắc lại, vì chúng chứa tên bố mẹ và tên thuốc) và tắt báo thức đang kêu.
+- **Đồng bộ nền:** chỉ chạy một lần tại một thời điểm. Yêu cầu đến giữa chừng sẽ được chạy lại một lần ngay sau đó.
+- **Tin đẩy:** `onMessageReceived` chờ đồng bộ xong, tối đa 20 giây.
+- **Dừng báo thức:** `AlarmService.stop()` chuyển sang `stopService` khi bị chặn; `onDestroy` xóa danh sách đang kêu.
+- **Reo bù sau khởi động lại:** dùng id nhắc lại (nằm dưới vùng id lịch), nên một lần đồng bộ ngay sau đó không hủy mất.
+- **Xin quyền thông báo:** native trả kết quả sau khi người dùng chọn trong hộp thoại; app chỉ mở cài đặt khi bị từ chối. Lần này đã sửa thật.
+- **Tạo mã đặt lại mật khẩu:** app chỉ hiện mục này ở đúng chỗ máy chủ cho phép.
+
+**OCR `baseline-rules-v3`**
+- Hàm lượng nằm cách tên một dòng dạng bào chế hoặc quy cách vẫn gắn đúng vào tên thuốc.
+- Hàm lượng dưới "Thành phần:" không bị coi là hàm lượng của thuốc.
+- Hóa đơn ghi số lượng trước tên giữ đúng số lượng.
+- Giá tiền được thay bằng khoảng trắng cùng độ dài, nên vị trí cắt chuỗi không lệch.
+- Văn bản được chuẩn hóa NFC trước khi tách.
+
+**Khác**
+- **Xóa một người già:** chỉ xóa thông báo đang chờ có nhắc tên người đó; cảnh báo khẩn của người kia vẫn được gửi.
+- **`TRUSTED_PROXIES` gõ sai:** bỏ qua phần sai, không làm hỏng đăng nhập và ghép máy.
+- **`restore.ps1`:** thay ảnh bằng một container tạm trong lúc backend vẫn dừng, rồi mới bật lại backend.
+- **`backup-crypto.ps1`:** luôn đóng stream mã hóa và xóa file dở dang khi có lỗi.
+
+**Chưa làm**
+- Test Robolectric cho các lớp native.
+- Widget test cho các màn hình.
+- Chạy thử khôi phục thật (sẽ ghi đè dữ liệu đang dùng).
+- Thử trên điện thoại thật.
 

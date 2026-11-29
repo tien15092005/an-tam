@@ -177,7 +177,18 @@ class AlarmChannel {
   static Future<AlarmReadiness> readiness() async =>
       AlarmReadiness.fromMap(await _channel.invokeMethod<Map<Object?, Object?>>('readiness') ?? const {});
 
-  static Future<void> requestNotificationPermission() => _channel.invokeMethod('requestNotificationPermission');
+  /// Shows Android's permission dialog if needed; true once notifications are allowed.
+  static Future<bool> requestNotificationPermission() async =>
+      await _channel.invokeMethod<bool>('requestNotificationPermission') ?? false;
+
+  /// Signed out or wiped: cancels every stored alarm (repeats and snoozes too) and stops one that rings.
+  static Future<void> cancelAll() async {
+    try {
+      await _channel.invokeMethod<void>('cancelAll');
+    } on MissingPluginException {
+      // Tests and non-Android platforms.
+    }
+  }
 
   /// which: notifications | exactAlarms | fullScreen | battery | tts | microphone | volume (raises it directly)
   static Future<void> openSettings(String which) => _channel.invokeMethod('openSettings', {'which': which});

@@ -118,6 +118,19 @@ class _CaregiverShellState extends ConsumerState<CaregiverShell> {
 }
 
 /// "Gia đình": parents and children in one place, then the few settings, then account removal.
+/// Reset codes made for this account and resets done with them (last 30 days). Shown even without pushes.
+final accountEventsProvider = FutureProvider.autoDispose<List<({String action, String byName, DateTime at})>>((ref) async {
+  final r = await ref.read(dioProvider).get<List<dynamic>>('/api/me/account-events');
+  return [
+    for (final e in (r.data ?? const []).cast<Map<String, dynamic>>())
+      (
+        action: e['action'] as String,
+        byName: e['byName'] as String? ?? '',
+        at: DateTime.parse(e['at'] as String).toLocal(),
+      ),
+  ];
+});
+
 class FamilyTab extends ConsumerWidget {
   const FamilyTab({super.key, required this.group});
 
@@ -134,6 +147,21 @@ class FamilyTab extends ConsumerWidget {
         Text('Gia đình', style: text.headlineSmall?.copyWith(fontSize: 24)),
         if (me != null) Text('Bạn đăng nhập là ${me.displayName}', style: text.bodyMedium),
         const SizedBox(height: AppSpacing.lg),
+        for (final e in (ref.watch(accountEventsProvider).value ?? const [])
+            .where((e) => DateTime.now().difference(e.at) < const Duration(days: 7)))
+          Card(
+            color: AppColors.dangerSoft,
+            child: ListTile(
+              leading: Icon(Icons.key, color: AppColors.danger),
+              title: Text(e.action == 'PASSWORD_RESET'
+                  ? 'Mật khẩu của bạn đã được đặt lại'
+                  : '${e.byName} đã tạo mã đặt lại mật khẩu cho bạn'),
+              subtitle: Text('Lúc ${e.at.hour.toString().padLeft(2, '0')}:${e.at.minute.toString().padLeft(2, '0')} '
+                  'ngày ${e.at.day}/${e.at.month}. Nếu bạn không nhờ, hãy đổi mật khẩu ngay.'),
+              onTap: () => Navigator.of(context)
+                  .push(MaterialPageRoute<void>(builder: (_) => const PasswordScreen(reset: false))),
+            ),
+          ),
         GroupMembersView(group: group, embedded: true),
         const SizedBox(height: AppSpacing.lg),
         Card(

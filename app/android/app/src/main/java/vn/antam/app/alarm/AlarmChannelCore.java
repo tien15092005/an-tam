@@ -83,12 +83,24 @@ public final class AlarmChannelCore {
                 result.success(AlarmScheduler.ringingIds(context));
                 return true;
             case "answered": {
-                // Doses answered (by the elder, or marked by a caregiver): no automatic re-ring for them.
+                // Doses answered (by the elder, or marked by a caregiver): no automatic re-ring for them, and if
+                // what is ringing right now is among them, stop it. This also runs in the headless sync, so a dose
+                // marked from a child's phone silences an alarm even when the app is not on screen.
                 List<Integer> ids = call.argument("ids");
-                if (ids != null) for (Integer id : ids) AlarmService.cancelFollowUp(context, id);
+                if (ids != null) {
+                    for (Integer id : ids) AlarmService.cancelFollowUp(context, id);
+                    AlarmService.stopIfAnswered(context, ids);
+                }
                 result.success(null);
                 return true;
             }
+            case "cancelAll":
+                // Signed out or wiped: every stored alarm (repeats and snoozes too, whose texts name the parent and
+                // the medicines) is cancelled and forgotten, and a ringing one stops.
+                AlarmScheduler.cancelAll(context);
+                AlarmService.stop(context);
+                result.success(null);
+                return true;
             case "ringingAttempt":
                 result.success(AlarmScheduler.ringingAttempt(context));
                 return true;

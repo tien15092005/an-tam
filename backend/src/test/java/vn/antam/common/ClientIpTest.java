@@ -43,4 +43,10 @@ class ClientIpTest {
         assertThat(ClientIp.isTrustedHop("172.32.0.1", docker)).isFalse();
         assertThat(ClientIp.isTrustedHop("::1", ClientIp.parse(ClientIp.DEFAULT_TRUSTED))).isTrue();
     }
+
+    @Test
+    void aMistypedTrustedProxyListSkipsBadEntriesInsteadOfFailing() {
+        assertThat(ClientIp.parse("10.0.0.0/33, /abc, 172.16.0.0/12, nonsense, ::1/129")).hasSize(1);
+        assertThat(ClientIp.parse("garbage")).isEmpty();
+    }
 }

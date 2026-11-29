@@ -101,9 +101,24 @@ public class AlarmService extends Service {
         try {
             context.startService(new Intent(context, AlarmService.class).setAction(ACTION_STOP));
         } catch (IllegalStateException e) {
-            // App in the background: the running service is still foreground, so this is rare; log it.
-            Log.w(TAG, "could not stop alarm service", e);
+            // Starting a service can be refused in the background; stopping one never is.
+            Log.w(TAG, "stop by intent refused, stopping the service directly", e);
+            AlarmStore.clearRinging(context);
+            context.stopService(new Intent(context, AlarmService.class));
         }
+    }
+
+    /** Stops the ring if every alarm ringing now belongs to one of these answered schedule alarms. */
+    static void stopIfAnswered(Context context, java.util.List<Integer> answeredScheduleIds) {
+        java.util.List<Integer> ringing = AlarmStore.ringingIds(context);
+        if (!running || ringing.isEmpty()) return;
+        java.util.Set<Integer> answered = new java.util.HashSet<>(answeredScheduleIds);
+        for (int id : ringing) {
+            int scheduleId = id >= AlarmScheduler.SCHEDULE_ID_BASE ? id : id + AlarmScheduler.FOLLOW_UP_OFFSET;
+            if (!answered.contains(scheduleId)) return;
+        }
+        Log.i(TAG, "ringing doses were answered elsewhere: stopping");
+        stop(context);
     }
 
     @Override
@@ -410,6 +425,7 @@ public class AlarmService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        AlarmStore.clearRinging(this);
         handler.removeCallbacks(giveUp);
         handler.removeCallbacks(speakAgain);
         releaseTone();

@@ -87,8 +87,10 @@ class _ReadinessScreenState extends ConsumerState<ReadinessScreen> {
                       title: 'Thông báo',
                       why: 'Để báo thức hiện lên và kêu.',
                       onFix: () async {
-                        await AlarmChannel.requestNotificationPermission();
-                        await AlarmChannel.openSettings('notifications');
+                        // Ask in Android's dialog first; open the settings page only if the answer is still no.
+                        final allowed = await AlarmChannel.requestNotificationPermission();
+                        if (!allowed) await AlarmChannel.openSettings('notifications');
+                        ref.invalidate(readinessProvider);
                       },
                     ),
                     _Item(

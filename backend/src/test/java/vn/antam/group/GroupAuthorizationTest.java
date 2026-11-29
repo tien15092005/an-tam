@@ -237,6 +237,25 @@ class GroupAuthorizationTest extends IntegrationTest {
     }
 
     @Test
+    void anOldPhoneWithALostReplyIsWipedAndDoesNotSignOutTheNewPhone() throws Exception {
+        // T0 -> T1 but the reply was lost: the old phone still holds T0.
+        refresh(elder.refreshToken()).andExpect(status().isOk());
+        Account newPhone = pairElder(pairingCode(owner, groupId, elderId));   // the family pairs a new phone
+        refresh(elder.refreshToken()).andExpect(status().isUnauthorized())     // the old phone sends T0 again
+                .andExpect(jsonPath("$.code").value("device_signed_out"));
+        refresh(newPhone.refreshToken()).andExpect(status().isOk());          // the new phone keeps working
+    }
+
+    @Test
+    void theOwnerSeesResetCodesMadeForThemInTheApp() throws Exception {
+        mvc.perform(as(member, post("/api/groups/" + groupId + "/members/" + owner.id() + "/password-reset")))
+                .andExpect(status().isCreated());
+        mvc.perform(as(owner, get("/api/me/account-events"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].action").value("PASSWORD_RESET_CODE"))
+                .andExpect(jsonPath("$[0].byName").value("Anh Nam"));
+    }
+
+    @Test
     void changingThePasswordNeedsTheCurrentOneAndEndsOtherSessions() throws Exception {
         mvc.perform(json(as(member, post("/api/me/password")), "{\"currentPassword\":\"sai-roi-123\",\"newPassword\":\"matkhaumoi456\"}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("wrong_password"));

@@ -36,6 +36,10 @@ public class PasswordService {
     public record ResetCode(String code, Instant expiresAt) {
     }
 
+    /** Something that happened to the account, shown in the app even when push notifications are off. */
+    public record AccountEvent(String action, String byName, Instant at) {
+    }
+
     private final UserRepository users;
     private final GroupMemberRepository members;
     private final PasswordEncoder encoder;
@@ -131,10 +135,32 @@ public class PasswordService {
         if (user.isDisabled()) throw new ApiException(HttpStatus.FORBIDDEN, "account_disabled", "Tài khoản đã bị khóa.");
         limiter.reset("password-reset:email-ip:" + normalized + "|" + ip);
         TokenService.TokenPair pair = setPassword(user, next, deviceName);
+        // In every family of the account, so whoever looks at the change log sees it.
+        jdbc.update("""
+                INSERT INTO audit_logs (group_id, actor_id, action, entity_type, entity_id, created_at)
+                SELECT group_id, ?, 'PASSWORD_RESET', 'USER', ?, ? FROM group_members WHERE user_id = ? AND left_at IS NULL
+                """, user.getId(), user.getId(), Timestamp.from(now), user.getId());
         notifier.toUser(user.getId(), vn.antam.notification.Notifier.Kind.ACCOUNT, null, user.getId(),
                 "password-reset:" + user.getId() + ":" + now.toEpochMilli(), "Mật khẩu đã được đặt lại",
                 "Mật khẩu An Tâm của bạn vừa được đặt lại bằng mã của gia đình. Các máy khác đã bị đăng xuất.", true);
         return pair;
+    }
+
+    /**
+     * Reset codes made for this account and resets done with them, last 30 days, newest first. The app shows them
+     * on the family tab, so a code the owner did not ask for is noticed even without push notifications.
+     */
+    @Transactional(readOnly = true)
+    public java.util.List<AccountEvent> recentEvents(Long userId) {
+        return jdbc.query("""
+                SELECT DISTINCT ON (a.action, date_trunc('minute', a.created_at)) a.action, u.display_name, a.created_at
+                FROM audit_logs a JOIN users u ON u.id = a.actor_id
+                WHERE a.entity_type = 'USER' AND a.entity_id = ? AND a.action IN ('PASSWORD_RESET_CODE', 'PASSWORD_RESET')
+                  AND a.created_at > ?
+                ORDER BY a.action, date_trunc('minute', a.created_at), a.created_at DESC
+                """, (rs, i) -> new AccountEvent(rs.getString(1), rs.getString(2), rs.getTimestamp(3).toInstant()),
+                userId, Timestamp.from(clock.instant().minus(Duration.ofDays(30))))
+                .stream().sorted(java.util.Comparator.comparing(AccountEvent::at).reversed()).toList();
     }
 
     private TokenService.TokenPair setPassword(User user, String next, String deviceName) {

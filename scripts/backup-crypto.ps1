@@ -41,12 +41,15 @@ function Get-FileHmac([string]$path, [long]$length, [byte[]]$key) {
 
 function Protect-BackupFile([string]$plainPath, [string]$outPath, [string]$passphrase) {
     $salt = New-Object byte[] 16
-    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($salt)
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($salt) } finally { $rng.Dispose() }
     $keys = Get-BackupKeys $passphrase $salt
     $aes = [System.Security.Cryptography.Aes]::Create()
     $aes.Key = $keys.Aes
     $aes.GenerateIV()
     $out = [System.IO.File]::Create($outPath)
+    $crypto = $null
+    $ok = $false
     try {
         $out.Write([System.Text.Encoding]::ASCII.GetBytes("ANTAMBK1"), 0, 8)
         $out.Write($salt, 0, 16)
@@ -56,9 +59,11 @@ function Protect-BackupFile([string]$plainPath, [string]$outPath, [string]$passp
         $in = [System.IO.File]::OpenRead($plainPath)
         try { $in.CopyTo($crypto) } finally { $in.Dispose() }
         $crypto.FlushFinalBlock()
-        $crypto.Dispose()
+        $ok = $true
     } finally {
+        if ($crypto) { try { $crypto.Dispose() } catch { } }
         $out.Dispose(); $aes.Dispose()
+        if (-not $ok -and (Test-Path $outPath)) { Remove-Item $outPath }  # a half-written file is not a backup
     }
     $length = (Get-Item $outPath).Length
     $tag = Get-FileHmac $outPath $length $keys.Mac
@@ -91,6 +96,8 @@ function Unprotect-BackupFile([string]$encPath, [string]$outPath, [string]$passp
     $aes.IV = $iv
     $in = [System.IO.File]::OpenRead($encPath)
     $out = [System.IO.File]::Create($outPath)
+    $crypto = $null
+    $ok = $false
     try {
         $in.Seek(40, [System.IO.SeekOrigin]::Begin) | Out-Null
         $crypto = New-Object System.Security.Cryptography.CryptoStream($out, $aes.CreateDecryptor(),
@@ -104,8 +111,11 @@ function Unprotect-BackupFile([string]$encPath, [string]$outPath, [string]$passp
             $left -= $n
         }
         $crypto.FlushFinalBlock()
-        $crypto.Dispose()
+        $ok = $true
     } finally {
+        if ($crypto) { try { $crypto.Dispose() } catch { } }
         $in.Dispose(); $out.Dispose(); $aes.Dispose()
+        # Never leave half of a decrypted file (family data in the clear) behind.
+        if (-not $ok -and (Test-Path $outPath)) { Remove-Item $outPath }
     }
 }

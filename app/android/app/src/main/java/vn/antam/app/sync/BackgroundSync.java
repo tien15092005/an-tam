@@ -79,7 +79,29 @@ public final class BackgroundSync {
     }
 
     /** Runs the Dart sync once on the main thread, then calls {@code onFinished} (also after a timeout). */
+    private static final AtomicBoolean busy = new AtomicBoolean(false);
+    private static final AtomicBoolean again = new AtomicBoolean(false);
+
+    /**
+     * Only one headless engine at a time: two would open the same SQLite file and write the same alarms at once.
+     * A request that comes while one runs (two schedule edits in a row) makes it run once more right after.
+     */
     static void runOnce(Context app, Runnable onFinished) {
+        if (!busy.compareAndSet(false, true)) {
+            again.set(true);
+            Log.i(TAG, "background sync already running: will run once more after it");
+            onFinished.run();
+            return;
+        }
+        Runnable done = () -> {
+            busy.set(false);
+            if (again.getAndSet(false)) runOnce(app, () -> { });
+            onFinished.run();
+        };
+        start(app, done);
+    }
+
+    private static void start(Context app, Runnable onFinished) {
         Handler main = new Handler(Looper.getMainLooper());
         main.post(() -> {
             try {

@@ -41,6 +41,11 @@ public class PasswordController {
         return passwords.change(me, r.currentPassword(), r.newPassword(), r.deviceName());
     }
 
+    @org.springframework.web.bind.annotation.GetMapping("/api/me/account-events")
+    public java.util.List<PasswordService.AccountEvent> events(@CurrentUser Long me) {
+        return passwords.recentEvents(me);
+    }
+
     @PostMapping("/api/groups/{groupId}/members/{userId}/password-reset")
     @ResponseStatus(HttpStatus.CREATED)
     public PasswordService.ResetCode createResetCode(@CurrentUser Long me, @PathVariable Long groupId,

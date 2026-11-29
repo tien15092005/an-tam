@@ -38,6 +38,8 @@ public class DataEraser {
     /** One parent: their profile, account, phone sessions, medicines, exercises and the history about them. */
     public void eraseElder(Long groupId, Long elderId, Instant now) {
         Timestamp ts = Timestamp.from(now);
+        String callName = jdbc.query("SELECT call_name FROM elder_profiles WHERE user_id = ?",
+                rs -> rs.next() ? rs.getString(1) : null, elderId);
         jdbc.update("""
                 UPDATE medication_images SET deleted_at = ? WHERE deleted_at IS NULL
                   AND medication_id IN (SELECT id FROM medications WHERE elder_user_id = ?)
@@ -63,8 +65,15 @@ public class DataEraser {
                 UPDATE elder_profiles SET call_name = ?, phone = NULL, health_note = NULL, birth_year = NULL
                 WHERE user_id = ?
                 """, ERASED_PERSON, elderId);
-        // Push texts of this family may name the parent and their medicines, sent or still waiting: drop them all.
-        jdbc.update("DELETE FROM notification_outbox WHERE group_id = ?", groupId);
+        // Push texts of this family may name the parent and their medicines. Sent ones have no use any more;
+        // waiting ones are kept unless they name this parent (the other parent's urgent alert, queued at that very
+        // moment, must still go out).
+        jdbc.update("DELETE FROM notification_outbox WHERE group_id = ? AND status <> 'PENDING'", groupId);
+        if (callName != null && !callName.isBlank()) {
+            String like = "%" + callName.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+            jdbc.update("DELETE FROM notification_outbox WHERE group_id = ? AND status = 'PENDING' "
+                    + "AND (title ILIKE ? OR body ILIKE ?)", groupId, like, like);
+        }
         jdbc.update("DELETE FROM notification_outbox WHERE user_id = ?", elderId);
         jdbc.update("DELETE FROM devices WHERE user_id = ?", elderId);
         tokens.revokeAll(elderId, vn.antam.auth.TokenService.Reason.SIGNED_OUT);

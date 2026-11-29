@@ -76,6 +76,8 @@ class ElderScheduleNotifier extends AsyncNotifier<ElderSchedule> {
     await _db.delete(_db.syncMeta).go(); // version, name, last sync time, saved contacts
     final dir = await _imagesDir();
     if (dir.existsSync()) dir.deleteSync(recursive: true);
+    // Every alarm, repeats and snoozes included: their stored texts name the parent and the medicines.
+    await AlarmChannel.cancelAll();
     await _arm(ElderSchedule.empty);
     state = const AsyncData(ElderSchedule.empty);
   }

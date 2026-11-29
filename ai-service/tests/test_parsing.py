@@ -139,3 +139,24 @@ def test_package_name_and_strength_on_two_lines_are_read_together():
     # A strength line under a noise line (e.g. "Thành phần") is not glued to it.
     items = parse("PACKAGE", "Calci D3\nThành phần:\n500 mg\nHộp 6 vỉ x 10 viên")
     assert items[0]["name"] == "Calci D3"
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("ATORVASTATIN\nViên nén bao phim\n20 mg\nHộp 3 vỉ x 10 viên", ("ATORVASTATIN", "20mg", 30)),
+    ("PANADOL\nHộp 15 vỉ x 12 viên\n500 mg", ("PANADOL", "500mg", 180)),
+    ("Calci D3\nThành phần:\n500 mg\nHộp 6 vỉ x 10 viên", ("Calci D3", None, 60)),  # an ingredient amount
+])
+def test_a_form_or_pack_line_between_name_and_strength_does_not_take_the_name(text, expected):
+    items = parse("PACKAGE", text)
+    assert [(i["name"], i["strength"], i["quantity"]) for i in items] == [expected]
+
+
+def test_invoice_quantity_written_first_is_kept_and_not_part_of_the_name():
+    items = parse("INVOICE", "2 hộp Amlodipin 5mg 100.000\n3 vỉ Losartan 50mg 45.000")
+    assert [(i["name"], i["strength"], i["quantity"]) for i in items] == [("Amlodipin", "5mg", 2), ("Losartan", "50mg", 3)]
+
+
+def test_decomposed_vietnamese_text_is_read_like_composed_text():
+    import unicodedata
+    text = "1. Thuốc bổ Mộc Hoa 500mg 2 hộp 90.000"
+    assert parse("INVOICE", unicodedata.normalize("NFD", text)) == parse("INVOICE", text)

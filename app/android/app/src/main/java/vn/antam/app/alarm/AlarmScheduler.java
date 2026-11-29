@@ -92,6 +92,11 @@ public final class AlarmScheduler {
         return ids.isEmpty() ? -1 : ids.get(0);
     }
 
+    /** Every stored alarm, schedule and one-off alike, is cancelled and removed from the store. */
+    public static void cancelAll(Context context) {
+        for (AlarmStore.Alarm a : AlarmStore.all(context)) cancel(context, a.id);
+    }
+
     public static void cancel(Context context, int id) {
         AlarmManager am = context.getSystemService(AlarmManager.class);
         if (am != null) am.cancel(firePendingIntent(context, id));
@@ -112,8 +117,11 @@ public final class AlarmScheduler {
                     case ARM -> arm(context, a.id, a.triggerAtMillis);
                     // Not AlarmService.start(): Android 12+ (and 15+ after boot) forbids starting a media
                     // foreground service from this broadcast. An alarm clock a few seconds out may start it.
-                    case RING_NOW -> schedule(context, a.id, AlarmPolicy.catchUpAt(now, catchUp++), a.title, a.speech,
-                            a.attempt);
+                    case RING_NOW -> {
+                        AlarmStore.remove(context, a.id);
+                        schedule(context, AlarmPolicy.followUpId(a.id), AlarmPolicy.catchUpAt(now, catchUp++), a.title,
+                                a.speech, a.attempt);
+                    }
                     case DROP -> AlarmStore.remove(context, a.id);
                 }
             } catch (RuntimeException e) {

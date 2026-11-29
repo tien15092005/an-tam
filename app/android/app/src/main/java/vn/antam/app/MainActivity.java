@@ -30,6 +30,16 @@ public class MainActivity extends FlutterActivity {
     public static final String EXTRA_OPEN_ALARM = "open_alarm";
     private static final String CHANNEL = vn.antam.app.alarm.AlarmChannelCore.CHANNEL;
     private static final int REQUEST_NOTIFICATIONS = 1;
+    private MethodChannel.Result pendingPermission;
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQUEST_NOTIFICATIONS || pendingPermission == null) return;
+        boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        pendingPermission.success(granted);
+        pendingPermission = null;
+    }
 
     private MethodChannel channel;
 
@@ -131,11 +141,17 @@ public class MainActivity extends FlutterActivity {
                     readiness(result);
                     break;
                 case "requestNotificationPermission":
+                    // Answers true/false once the person has chosen in Android's dialog (not before), so the caller
+                    // opens the settings page only if the answer was no.
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                             && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        if (pendingPermission != null) pendingPermission.success(false);
+                        pendingPermission = result;
                         requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
+                    } else {
+                        NotificationManager nm = getSystemService(NotificationManager.class);
+                        result.success(nm != null && nm.areNotificationsEnabled());
                     }
-                    result.success(null);
                     break;
                 case "openSettings":
                     openSettings(call.argument("which"));

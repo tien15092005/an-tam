@@ -54,14 +54,14 @@ try {
         Invoke-Checked "restoring the database" {
             docker compose exec -T db pg_restore -U antam -d antam --clean --if-exists --no-owner /tmp/restore.dump
         }
-        # Photos: copied into the (stopped) backend container, then the folder's content is replaced exactly
-        # once it runs again (no photos left over from after the backup).
-        Invoke-Checked "copying photos in" { docker compose cp $media backend:/tmp/restore.tgz }
+        # Photos are replaced while the backend is still stopped, by a throw-away container on the same volume
+        # (backups folder mounted read-only), so the app never runs against a half-restored photo folder.
+        $restoreDir = (Resolve-Path $dir).Path
+        Invoke-Checked "restoring photos" {
+            docker compose run --rm --no-deps -T -v "${restoreDir}:/restore:ro" --entrypoint sh backend -c "find /data/media -mindepth 1 -delete && tar -C /data -xzf /restore/media-$Stamp.tgz"
+        }
         Invoke-Checked "starting the backend" { docker compose start backend }
         $backendStopped = $false
-        Invoke-Checked "restoring photos" {
-            docker compose exec -T backend sh -c "find /data/media -mindepth 1 -delete && tar -C /data -xzf /tmp/restore.tgz"
-        }
         Write-Output "Restored $Stamp."
     }
 } finally {

@@ -6,7 +6,7 @@ Chạy lại: `python -X utf8 -m evaluation.evaluate --split all --write` trong 
 
 Cách tính: thuốc được ghép theo tên (không phân biệt dấu, hoa thường). Với thuốc ghép được, mỗi trường so khớp chính xác; trường mà giấy tờ không ghi thì phải để trống mới tính là đúng. **Tự bịa** đếm số lần đoán liều hoặc giờ uống khi giấy không ghi, phải bằng 0.
 
-## Bản nền (luật, `baseline-rules-v2`)
+## Bản nền (luật, `baseline-rules-v3`)
 
 ### Nhóm dev
 
@@ -32,7 +32,12 @@ Cách tính: thuốc được ghép theo tên (không phân biệt dấu, hoa th
   - Hóa đơn đánh số mà không có dấu chấm ("1 Amlodipin 5mg 3 vỉ"): bỏ số thứ tự đứng đầu dòng khi theo sau là chữ.
   - Bao bì in tên và hàm lượng trên hai dòng riêng ("Atorvastatin" / "20 mg"): ghép lại thành một. Dòng chỉ có hàm lượng không bao giờ bị coi là tên thuốc.
   - Đã sửa nhãn của mẫu `pk06`: hàm lượng "20 mg" có in trên hộp, nên kết quả đúng phải là `20mg` chứ không để trống.
-  - **Lưu ý trung thực:** hai kiểu lỗi này được phát hiện nhờ nhóm test, nên với hai kiểu này nhóm test không còn là phép thử "chưa từng thấy". Con số 100% ở trên chỉ nói rằng luật đúng với các mẫu tự soạn. Muốn biết độ chính xác thật thì phải thử với giấy tờ thật.
+- **Sửa tiếp `baseline-rules-v3` (bản review sau chỉ ra v2 làm hỏng):**
+  - Hàm lượng in cách tên một dòng dạng bào chế hoặc quy cách ("ATORVASTATIN" / "Viên nén bao phim" / "20 mg") giờ gắn đúng vào tên thuốc, không còn gắn nhầm vào dòng dạng bào chế hay quy cách hộp.
+  - Hàm lượng nằm dưới "Thành phần:" không bị coi là hàm lượng của thuốc.
+  - Hóa đơn ghi số lượng trước tên ("2 hộp Amlodipin 5mg") giữ đúng số lượng.
+  - Chữ tiếng Việt dạng tách dấu (NFD) được đọc như dạng thường.
+- **Lưu ý trung thực:** các kiểu lỗi trên được phát hiện nhờ nhóm test và các bản review, nên với những kiểu này nhóm test không còn là phép thử "chưa từng thấy". Con số 100% ở trên chỉ nói rằng luật đúng với các mẫu tự soạn. Muốn biết độ chính xác thật thì phải thử với giấy tờ thật.
 - Người con luôn sửa được mọi trường trên màn hình duyệt, nên các lỗi này không tạo thuốc sai nếu không được duyệt.
 
 ## Thử mô hình
