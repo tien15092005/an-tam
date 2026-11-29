@@ -257,9 +257,13 @@ ScheduledAlarm _alarmFor(String callName, DateTime at, List<ElderMed> meds, List
 /// automatic re-rings can be dropped, e.g. after a caregiver marked the dose from their phone.
 List<int> answeredAlarmIds(ElderSchedule s, DateTime now) {
   final since = now.subtract(const Duration(hours: 2));
+  // Yesterday too: a 23:55 dose marked at 00:05 must still cancel its repeats.
+  final days = {dateOnly(since), dateOnly(now)};
   final minutes = <DateTime>{
-    for (final d in s.dosesOn(now)) if (!d.at.isBefore(since) && !d.at.isAfter(now)) d.at,
-    for (final e in s.exercisesOn(now)) if (!e.at.isBefore(since) && !e.at.isAfter(now)) e.at,
+    for (final day in days)
+      for (final d in s.dosesOn(day)) if (!d.at.isBefore(since) && !d.at.isAfter(now)) d.at,
+    for (final day in days)
+      for (final e in s.exercisesOn(day)) if (!e.at.isBefore(since) && !e.at.isAfter(now)) e.at,
   };
   return [
     for (final m in minutes)

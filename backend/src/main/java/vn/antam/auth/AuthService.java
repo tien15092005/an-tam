@@ -94,7 +94,7 @@ public class AuthService {
         if (elder.isDisabled()) throw new ApiException(HttpStatus.FORBIDDEN, "account_disabled", "Tài khoản đã bị khóa.");
         invite.markUsed(elder.getId(), now);
         // Only one phone per elder: pairing a new one signs out the old one.
-        tokens.revokeAll(elder.getId());
+        tokens.revokeAll(elder.getId(), vn.antam.auth.TokenService.Reason.REPLACED);
         return tokens.issue(elder, deviceName);
     }
 

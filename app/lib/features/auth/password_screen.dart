@@ -54,6 +54,7 @@ class _PasswordScreenState extends ConsumerState<PasswordScreen> {
           const SnackBar(content: Text('Đã đổi mật khẩu. Các máy khác đã được đăng xuất.')));
       widget.reset ? context.go('/') : Navigator.of(context).pop();
     } catch (e) {
+      if (!mounted) return;
       setState(() => _error = switch (errorCode(e)) {
             'wrong_password' => 'Mật khẩu hiện tại không đúng.',
             'invalid_code' => 'Mã không đúng hoặc đã hết hạn. Nhờ anh chị em tạo mã mới.',

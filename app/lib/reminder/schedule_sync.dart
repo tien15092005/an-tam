@@ -61,7 +61,8 @@ class ElderScheduleNotifier extends AsyncNotifier<ElderSchedule> {
   Future<void> reloadLocal() async {
     final current = state.value;
     final logs = await _loadLogs();
-    final next = current == null ? await _loadCached() : current.copyWith(logs: logs);
+    final done = await _loadExercisesDone();
+    final next = current == null ? await _loadCached() : current.copyWith(logs: logs, exercisesDone: done);
     state = AsyncData(next);
     await _arm(next);
   }
@@ -109,10 +110,16 @@ class ElderScheduleNotifier extends AsyncNotifier<ElderSchedule> {
         final file = File(p.join(dir.path, '${img.id}.jpg'));
         wanted.add(file.path);
         if (!file.existsSync()) {
-          final bytes = await dio.get<List<int>>(img.url, options: Options(responseType: ResponseType.bytes));
-          final tmp = File('${file.path}.part');
-          await tmp.writeAsBytes(bytes.data!, flush: true);
-          await tmp.rename(file.path);
+          try {
+            final bytes = await dio.get<List<int>>(img.url, options: Options(responseType: ResponseType.bytes));
+            final tmp = File('${file.path}.part');
+            await tmp.writeAsBytes(bytes.data!, flush: true);
+            await tmp.rename(file.path);
+          } catch (e) {
+            // The medicine and its times matter more than its photo: keep syncing, try the photo next time.
+            debugPrint('photo ${img.id} not downloaded: $e');
+            continue;
+          }
         }
         imageRows.add(CachedImagesCompanion.insert(
             id: Value(img.id), medicationId: m.id, kind: img.kind.name, path: file.path, sha256: img.sha256));
@@ -200,6 +207,10 @@ class ElderScheduleNotifier extends AsyncNotifier<ElderSchedule> {
 
   Future<Map<String, String>> _loadLogs() async => {
         for (final l in await _db.select(_db.localDoseLogs).get()) doseKey(l.medicationId, l.scheduledAt): l.status,
+      };
+
+  Future<Set<String>> _loadExercisesDone() async => {
+        for (final d in await _db.select(_db.localExerciseLogs).get()) exerciseKey(d.exerciseId, d.day),
       };
 
   Future<ElderSchedule> _loadCached() async {

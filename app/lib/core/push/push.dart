@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -96,7 +97,7 @@ class Push {
 
   Future<void> _register(String token) async {
     try {
-      await _ref.read(dioProvider).put<void>('/api/me/device', data: {'fcmToken': token, 'platform': 'ANDROID'});
+      await _ref.read(dioProvider).put<void>('/api/me/device', data: {'fcmToken': token, 'platform': defaultTargetPlatform == TargetPlatform.iOS ? 'IOS' : 'ANDROID'});
     } catch (e) {
       debugPrint('push token not registered yet: $e');
     }

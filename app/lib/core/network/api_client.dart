@@ -21,7 +21,12 @@ final dioProvider = Provider<Dio>((ref) {
     onError: (error, handler) async {
       final retried = error.requestOptions.extra['retried'] == true;
       if (error.response?.statusCode != 401 || retried) return handler.next(error);
-      final newToken = await ref.read(sessionProvider.notifier).refresh();
+      // Queued behind a refresh that already happened: retry with that token instead of rotating again.
+      final sent = (error.requestOptions.headers['Authorization'] as String?)?.replaceFirst('Bearer ', '');
+      final current = ref.read(sessionProvider).value?.accessToken;
+      final newToken = (current != null && current != sent)
+          ? current
+          : await ref.read(sessionProvider.notifier).refresh();
       if (newToken == null) return handler.next(error);
       final opts = error.requestOptions
         ..headers['Authorization'] = 'Bearer $newToken'

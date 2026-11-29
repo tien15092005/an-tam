@@ -51,9 +51,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       }
       // The router leaves this screen once the session is set.
     } on _LocalError catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
     } catch (e) {
-      setState(() => _error = describeNetworkError(e));
+      if (mounted) setState(() => _error = describeNetworkError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

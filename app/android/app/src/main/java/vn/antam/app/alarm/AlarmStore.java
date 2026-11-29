@@ -125,7 +125,11 @@ public final class AlarmStore {
         for (String part : prefs(context).getString(KEY_RINGING, "").split(",")) {
             if (part.isEmpty()) continue;
             String[] p = part.split(":");
-            out.add(new int[]{Integer.parseInt(p[0]), p.length > 1 ? Integer.parseInt(p[1]) : 1});
+            try {
+                out.add(new int[]{Integer.parseInt(p[0]), p.length > 1 ? Integer.parseInt(p[1]) : 1});
+            } catch (NumberFormatException ignored) {
+                // A damaged entry is skipped rather than crashing the alarm path.
+            }
         }
         return out;
     }

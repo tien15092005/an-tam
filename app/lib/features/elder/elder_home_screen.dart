@@ -114,11 +114,16 @@ class _ElderHomeScreenState extends ConsumerState<ElderHomeScreen> {
   }
 
   /// Answer a dose from the home screen after its alarm went quiet ("Thuốc 11:30 chưa trả lời").
+  bool _answering = false;
+
   Future<void> _answerLate(DateTime minute, List<DoseSlot> slots, {required bool taken}) async {
+    if (_answering) return; // a double tap must not send two answers
+    _answering = true;
     final outbox = ref.read(outboxProvider);
     final id = await outbox.startDoseReport(minute: minute, medicationIds: [for (final d in slots) d.med.id], taken: taken);
     await AlarmChannel.answered([alarmIdForMinute(minute)]);
     await ref.read(elderScheduleProvider.notifier).reloadLocal();
+    _answering = false;
     if (mounted) context.go('/alarm/question', extra: QuestionArgs([id], taken: taken));
   }
 
@@ -150,7 +155,10 @@ class _ElderHomeScreenState extends ConsumerState<ElderHomeScreen> {
           final answered = <DateTime, String>{};
           for (final d in today) {
             if (d.logStatus != null) {
-              answered[d.at] = answered[d.at] == 'TAKEN' || d.logStatus == 'TAKEN' ? 'TAKEN' : d.logStatus!;
+              // The row speaks for the whole time: one medicine not taken must not hide behind another taken.
+              answered[d.at] = (answered[d.at] == 'NOT_TAKEN' || d.logStatus == 'NOT_TAKEN')
+                  ? 'NOT_TAKEN'
+                  : (answered[d.at] == 'TAKEN' || d.logStatus == 'TAKEN' ? 'TAKEN' : d.logStatus!);
             }
           }
           final exercises = s == null

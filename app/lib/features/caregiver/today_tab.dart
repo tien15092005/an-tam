@@ -156,7 +156,13 @@ class _TodayTabState extends ConsumerState<TodayTab> with WidgetsBindingObserver
           else ...[
             _Hero(view: v),
             const SizedBox(height: AppSpacing.lg),
-            _NeedsYou(groupId: widget.group.id, view: v, alerts: alerts, onMark: (time, slots) => _mark(day!, v, time, slots)),
+            _NeedsYou(
+              groupId: widget.group.id,
+              elderUserId: day!.elderUserId,
+              view: v,
+              alerts: alerts,
+              onMark: (time, slots) => _mark(day, v, time, slots),
+            ),
             const SectionLabel('Lịch hôm nay'),
             if (v.slots.isEmpty && v.exercises.isEmpty)
               const _Message(icon: Icons.event_available, text: 'Hôm nay không có lịch uống thuốc.')
@@ -165,7 +171,7 @@ class _TodayTabState extends ConsumerState<TodayTab> with WidgetsBindingObserver
                 child: Column(
                   children: [
                     for (final e in v.byTime.entries)
-                      _TimeRow(time: e.key, slots: e.value, onTap: () => _openTime(day!, v, e.key)),
+                      _TimeRow(time: e.key, slots: e.value, onTap: () => _openTime(day, v, e.key)),
                     for (final e in v.exercises) _ExerciseRow(exercise: e),
                   ],
                 ),

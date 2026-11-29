@@ -43,6 +43,10 @@ public class RefreshToken {
     @Column(name = "replaced_by")
     private Long replacedBy;
 
+    /** Why it was revoked; see TokenService.Reason. Null for logout, rotation and old rows. */
+    @Column(name = "revoke_reason")
+    private String revokeReason;
+
     protected RefreshToken() {
     }
 
@@ -80,6 +84,10 @@ public class RefreshToken {
 
     public Instant getRotatedAt() {
         return rotatedAt;
+    }
+
+    public String getRevokeReason() {
+        return revokeReason;
     }
 
     public Long getReplacedBy() {

@@ -77,8 +77,9 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
   }
 
   Future<void> _push(Widget screen) async {
-    final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => screen));
-    if (changed == true) _reload();
+    await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => screen));
+    // Always refresh: a scan that fell back to "Nhập tay" returns no result even when a medicine was added.
+    if (mounted) _reload();
   }
 
   Future<void> _editMedication({Medication? existing, DateTime? start}) => _push(
@@ -145,7 +146,8 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
     if (!mounted) return;
     switch (choice) {
       case 'scan':
-        await _push(OcrScanScreen(groupId: widget.group.id, elderUserId: widget.elderUserId!, startDate: start));
+        await _push(OcrScanScreen(
+            groupId: widget.group.id, elderUserId: widget.elderUserId!, startDate: start, openedFromForm: false));
       case 'manual':
         await _editMedication(start: start);
       case 'exercise':

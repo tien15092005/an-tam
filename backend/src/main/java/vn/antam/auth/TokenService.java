@@ -26,6 +26,25 @@ public class TokenService {
     public record TokenPair(String accessToken, String refreshToken, long expiresInSeconds) {
     }
 
+    /**
+     * Why sessions end. The phone treats them differently: after {@link #REUSED} (maybe just a lost reply on a bad
+     * network) a parent's phone keeps reminding from its saved copy; after the others it must forget everything.
+     */
+    public enum Reason {
+        /** An old refresh token came back: possibly stolen, possibly a lost reply. */
+        REUSED,
+        /** A new phone was paired for the parent: the old one stops. */
+        REPLACED,
+        /** "Đăng xuất máy", deletion, or an admin action: the phone stops and forgets. */
+        SIGNED_OUT,
+        /** The password changed: every other phone signs out. */
+        PASSWORD_CHANGED;
+
+        boolean wipesPhone() {
+            return this != REUSED;
+        }
+    }
+
     private final JwtEncoder jwtEncoder;
     private final RefreshTokenRepository refreshTokens;
     private final UserRepository users;
@@ -87,16 +106,20 @@ public class TokenService {
                 .orElseThrow(TokenService::invalidSession);
         if (current.wasRotated()) {
             RefreshToken next = current.getReplacedBy() == null ? null
-                    : refreshTokens.findById(current.getReplacedBy()).orElse(null);
+                    : refreshTokens.findByIdForUpdate(current.getReplacedBy()).orElse(null);
             boolean lostReply = next != null && !next.wasRotated() && !next.isRevoked()
                     && Duration.between(current.getRotatedAt(), now).compareTo(reuseGrace) <= 0;
             if (!lostReply) {
-                refreshTokens.revokeAllForUser(current.getUserId(), now);
+                endAll(current.getUserId(), Reason.REUSED, now);
                 throw invalidSession();
             }
             next.revoke(now);
         } else {
-            if (current.isRevoked()) throw invalidSession();
+            if (current.isRevoked()) {
+                String why = current.getRevokeReason();
+                if (why != null && Reason.valueOf(why).wipesPhone()) throw signedOut();
+                throw invalidSession();
+            }
             if (current.isExpired(now)) throw invalidSession();
         }
         User user = users.findById(current.getUserId()).orElseThrow(TokenService::invalidSession);
@@ -112,9 +135,15 @@ public class TokenService {
                 .ifPresent(t -> t.revoke(clock.instant()));
     }
 
+    /** Ends every session of the user, refresh and access tokens alike. */
     @Transactional
-    public void revokeAll(Long userId) {
-        refreshTokens.revokeAllForUser(userId, clock.instant());
+    public void revokeAll(Long userId, Reason reason) {
+        endAll(userId, reason, clock.instant());
+    }
+
+    private void endAll(Long userId, Reason reason, Instant now) {
+        refreshTokens.revokeAllForUser(userId, now, reason.name());
+        users.findById(userId).ifPresent(User::endSessions);
     }
 
     private String accessToken(User user, Instant now) {
@@ -124,8 +153,14 @@ public class TokenService {
                 .issuedAt(now)
                 .expiresAt(now.plus(accessTtl))
                 .claim("typ", user.getAccountType().name())
+                .claim("ver", user.getTokenVersion())
                 .build();
         return jwtEncoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+    }
+
+    private static ApiException signedOut() {
+        return new ApiException(HttpStatus.UNAUTHORIZED, "device_signed_out",
+                "Máy này đã được đăng xuất. Nhờ con tạo mã mới nếu cần dùng lại.");
     }
 
     private static ApiException invalidSession() {

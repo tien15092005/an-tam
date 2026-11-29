@@ -164,13 +164,23 @@ public class MainActivity extends FlutterActivity {
                 am.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM)));
         // The voice can only be checked after the TTS engine has finished initialising, so answer in its callback.
         final TextToSpeech[] probe = new TextToSpeech[1];
-        probe[0] = new TextToSpeech(this, status -> {
-            boolean vi = status == TextToSpeech.SUCCESS
-                    && probe[0].isLanguageAvailable(new Locale("vi", "VN")) >= TextToSpeech.LANG_AVAILABLE;
-            probe[0].shutdown();
+        final java.util.concurrent.atomic.AtomicBoolean answered = new java.util.concurrent.atomic.AtomicBoolean(false);
+        final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+        java.util.function.Consumer<Boolean> answer = vi -> {
+            if (!answered.compareAndSet(false, true)) return;
             r.put("vietnameseVoice", vi);
             runOnUiThread(() -> result.success(r));
-        });
+        };
+        // Posted, so the callback never runs before probe[0] is set; and a disabled engine that never calls back
+        // still gets an answer after 5 seconds.
+        probe[0] = new TextToSpeech(this, status -> ui.post(() -> {
+            TextToSpeech t = probe[0];
+            boolean vi = status == TextToSpeech.SUCCESS && t != null
+                    && t.isLanguageAvailable(new Locale("vi", "VN")) >= TextToSpeech.LANG_AVAILABLE;
+            if (t != null) t.shutdown();
+            answer.accept(vi);
+        }));
+        ui.postDelayed(() -> answer.accept(false), 5_000);
     }
 
     /** Speaks once on the alarm stream (audible even with media volume at 0); replaces anything still being said. */

@@ -147,6 +147,9 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen> {
     for (final (minute, e) in due) {
       await outbox.reportExercise(exerciseId: e.id, day: minute, byVoice: byVoice);
     }
+    await AlarmChannel.answered([
+      for (final m in _ids.map(doseMinuteOf).whereType<DateTime>().toSet()) alarmIdForMinute(m),
+    ]);
     await ref.read(elderScheduleProvider.notifier).reloadLocal();
     final who = s?.callName ?? '';
     await AlarmChannel.speak('Chúc ${who.isEmpty ? '' : '$who '}tập vui ạ.');
@@ -215,7 +218,10 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen> {
         id: id >= scheduleIdBase ? id - _snoozeOffset : (id >= 0 ? id : DateTime.now().millisecondsSinceEpoch ~/ 1000 % 1000000),
         at: at,
         title: onlyExercise ? 'Nhắc lại: tập thể dục' : 'Nhắc lại: ${titleFor(meds)}',
-        speech: onlyExercise ? exerciseSpeechFor(s?.callName ?? '', exercises) : speechFor(s?.callName ?? '', meds),
+        speech: onlyExercise
+            ? exerciseSpeechFor(s?.callName ?? '', exercises)
+            : speechFor(s?.callName ?? '', meds) +
+                (exercises.isEmpty ? '' : exerciseSpeechFor(s?.callName ?? '', exercises, afterMeds: true)),
         attempt: _attempt + 1,
       );
     }
@@ -263,6 +269,7 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen> {
     ];
     final name = schedule?.callName ?? '';
     final lastRing = _attempt >= maxAlarmAttempts;
+    if (cards.isNotEmpty && _page > cards.length - 1) _page = cards.length - 1;
     return Theme(
       data: AppTheme.build(UiDensity.elder),
       child: Builder(

@@ -35,7 +35,7 @@ class _ElderPairScreenState extends ConsumerState<ElderPairScreen> {
     try {
       await ref.read(sessionProvider.notifier).pairElder(_code.text);
     } catch (e) {
-      setState(() => _error = describeNetworkError(e));
+      if (mounted) setState(() => _error = describeNetworkError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

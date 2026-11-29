@@ -43,10 +43,12 @@ public class PasswordService {
     private final Secrets secrets;
     private final AttemptLimiter limiter;
     private final JdbcTemplate jdbc;
+    private final vn.antam.notification.Notifier notifier;
     private final Clock clock;
 
     public PasswordService(UserRepository users, GroupMemberRepository members, PasswordEncoder encoder, TokenService tokens,
-                           Secrets secrets, AttemptLimiter limiter, JdbcTemplate jdbc, Clock clock) {
+                           Secrets secrets, AttemptLimiter limiter, JdbcTemplate jdbc,
+                           vn.antam.notification.Notifier notifier, Clock clock) {
         this.users = users;
         this.members = members;
         this.encoder = encoder;
@@ -54,6 +56,7 @@ public class PasswordService {
         this.secrets = secrets;
         this.limiter = limiter;
         this.jdbc = jdbc;
+        this.notifier = notifier;
         this.clock = clock;
     }
 
@@ -69,19 +72,29 @@ public class PasswordService {
         return setPassword(user, next, deviceName);
     }
 
-    /** A child creates a reset code for a sibling in a family they share. Older unused codes for them stop working. */
+    /**
+     * A child creates a reset code for a sibling in a family they share. Older unused codes for them stop working.
+     * <p>
+     * Whoever makes the code could use it, so who may make one is narrow: the one who sets medicines for any other
+     * child, and any child for the one who sets medicines (the usual case: they forgot, nobody else can manage the
+     * medicines). Never one ordinary member for another. Every code is written to the family's change log and the
+     * account's owner gets a push at once, so a code they did not ask for does not go unnoticed.
+     */
     @Transactional
     public ResetCode createResetCode(Long byUserId, Long groupId, Long targetUserId) {
         limiter.check("password-reset-create:" + byUserId, 10, Duration.ofHours(1));
-        boolean callerIn = members.findByGroupIdAndUserIdAndLeftAtIsNull(groupId, byUserId)
-                .map(GroupMember::getRole).filter(CAREGIVERS::contains).isPresent();
-        if (!callerIn) throw ApiException.notFound("nhóm");
+        GroupRole callerRole = members.findByGroupIdAndUserIdAndLeftAtIsNull(groupId, byUserId)
+                .map(GroupMember::getRole).filter(CAREGIVERS::contains)
+                .orElseThrow(() -> ApiException.notFound("nhóm"));
         if (byUserId.equals(targetUserId)) {
             throw ApiException.badRequest("cannot_reset_self", "Hãy dùng chức năng Đổi mật khẩu cho tài khoản của bạn.");
         }
-        members.findByGroupIdAndUserIdAndLeftAtIsNull(groupId, targetUserId)
+        GroupRole targetRole = members.findByGroupIdAndUserIdAndLeftAtIsNull(groupId, targetUserId)
                 .map(GroupMember::getRole).filter(CAREGIVERS::contains)
                 .orElseThrow(() -> ApiException.notFound("người con trong nhóm"));
+        if (callerRole != GroupRole.OWNER && targetRole != GroupRole.OWNER) {
+            throw ApiException.forbidden("Chỉ người đặt lịch thuốc tạo được mã cho anh chị em khác.");
+        }
         Instant now = clock.instant();
         jdbc.update("UPDATE password_resets SET expires_at = ? WHERE user_id = ? AND used_at IS NULL AND expires_at > ?",
                 Timestamp.from(now), targetUserId, Timestamp.from(now));
@@ -89,6 +102,12 @@ public class PasswordService {
         Instant expires = now.plus(RESET_CODE_TTL);
         jdbc.update("INSERT INTO password_resets (user_id, code_hash, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
                 targetUserId, secrets.hashCode(code), byUserId, Timestamp.from(now), Timestamp.from(expires));
+        jdbc.update("INSERT INTO audit_logs (group_id, actor_id, action, entity_type, entity_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                groupId, byUserId, "PASSWORD_RESET_CODE", "USER", targetUserId, Timestamp.from(now));
+        String by = users.findById(byUserId).map(User::getDisplayName).orElse("Một người trong gia đình");
+        notifier.toUser(targetUserId, vn.antam.notification.Notifier.Kind.ACCOUNT, groupId, targetUserId,
+                "reset-code:" + targetUserId + ":" + now.toEpochMilli(), "Mã đặt lại mật khẩu vừa được tạo",
+                by + " vừa tạo mã đặt lại mật khẩu cho bạn. Nếu bạn không nhờ, hãy đổi mật khẩu ngay.", true);
         return new ResetCode(code, expires);
     }
 
@@ -97,7 +116,9 @@ public class PasswordService {
     public TokenService.TokenPair reset(String email, String code, String next, String deviceName, String ip) {
         String normalized = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
         limiter.check("password-reset:ip:" + ip, 10, WINDOW);
-        limiter.check("password-reset:email:" + normalized, 10, WINDOW);
+        // Per email and address, like login: a stranger who knows the email cannot block the reset from elsewhere.
+        limiter.check("password-reset:email-ip:" + normalized + "|" + ip, 10, WINDOW);
+        limiter.check("password-reset:email:" + normalized, 50, WINDOW);
         ApiException invalid = ApiException.badRequest("invalid_code", "Mã không đúng hoặc đã hết hạn. Nhờ anh chị em tạo mã mới.");
         User user = users.findByEmailIgnoreCase(normalized).filter(u -> u.getAccountType() == AccountType.CAREGIVER)
                 .orElseThrow(() -> invalid);
@@ -108,8 +129,12 @@ public class PasswordService {
                 """, Timestamp.from(now), user.getId(), secrets.hashCode(code == null ? "" : code), Timestamp.from(now));
         if (used == 0) throw invalid;
         if (user.isDisabled()) throw new ApiException(HttpStatus.FORBIDDEN, "account_disabled", "Tài khoản đã bị khóa.");
-        limiter.reset("password-reset:email:" + normalized);
-        return setPassword(user, next, deviceName);
+        limiter.reset("password-reset:email-ip:" + normalized + "|" + ip);
+        TokenService.TokenPair pair = setPassword(user, next, deviceName);
+        notifier.toUser(user.getId(), vn.antam.notification.Notifier.Kind.ACCOUNT, null, user.getId(),
+                "password-reset:" + user.getId() + ":" + now.toEpochMilli(), "Mật khẩu đã được đặt lại",
+                "Mật khẩu An Tâm của bạn vừa được đặt lại bằng mã của gia đình. Các máy khác đã bị đăng xuất.", true);
+        return pair;
     }
 
     private TokenService.TokenPair setPassword(User user, String next, String deviceName) {
@@ -118,7 +143,7 @@ public class PasswordService {
             throw ApiException.badRequest("password_too_short", "Mật khẩu cần ít nhất 8 ký tự.");
         }
         user.changePassword(encoder.encode(next));
-        tokens.revokeAll(user.getId());
+        tokens.revokeAll(user.getId(), vn.antam.auth.TokenService.Reason.PASSWORD_CHANGED);
         return tokens.issue(user, deviceName);
     }
 }

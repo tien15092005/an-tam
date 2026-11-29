@@ -70,6 +70,11 @@ gradle.taskGraph.whenReady {
 }
 
 dependencies {
+    // AnTamMessagingService extends the Firebase plugin's service; same Firebase BOM as firebase_core 5.1.0
+    // (its gradle.properties: FirebaseSDKVersion=35.1.0). Update both together.
+    implementation(platform("com.google.firebase:firebase-bom:35.1.0"))
+    implementation("com.google.firebase:firebase-messaging")
+
     // Plain JVM tests of the alarm rules (AlarmPolicy): ./gradlew :app:testDebugUnitTest
     testImplementation("junit:junit:4.13.2")
 }

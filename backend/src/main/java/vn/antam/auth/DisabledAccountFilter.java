@@ -29,8 +29,23 @@ public class DisabledAccountFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.isAuthenticated() && auth.getName() != null && auth.getName().matches("\\d+")) {
-            Boolean disabled = jdbc.query("SELECT disabled FROM users WHERE id = ?",
-                    rs -> rs.next() ? rs.getBoolean(1) : Boolean.TRUE, Long.valueOf(auth.getName()));
+            int[] version = {0};
+            Boolean disabled = jdbc.query("SELECT disabled, token_version FROM users WHERE id = ?", rs -> {
+                if (!rs.next()) return Boolean.TRUE;
+                version[0] = rs.getInt(2);
+                return rs.getBoolean(1);
+            }, Long.valueOf(auth.getName()));
+            // Sessions ended after this token was issued (lost phone, new password): refuse it now, not in 15 minutes.
+            Object claim = auth instanceof org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken jwt
+                    ? jwt.getToken().getClaims().get("ver") : null;
+            int issuedWith = claim instanceof Number n ? n.intValue() : 0;
+            if (!Boolean.TRUE.equals(disabled) && issuedWith != version[0]) {
+                SecurityContextHolder.clearContext();
+                res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                res.setContentType("application/json;charset=UTF-8");
+                res.getWriter().write("{\"code\":\"invalid_session\",\"detail\":\"Phiên đăng nhập đã kết thúc.\"}");
+                return;
+            }
             if (Boolean.TRUE.equals(disabled)) {
                 SecurityContextHolder.clearContext();
                 res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);

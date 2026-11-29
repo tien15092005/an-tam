@@ -93,7 +93,7 @@ public class AdminController {
         if (userId.equals(me)) throw ApiException.badRequest("self", "Không thể tự khóa tài khoản của mình.");
         User u = users.findById(userId).orElseThrow(() -> ApiException.notFound("tài khoản"));
         u.setDisabled(true);
-        tokens.revokeAll(userId);
+        tokens.revokeAll(userId, vn.antam.auth.TokenService.Reason.SIGNED_OUT);
         return ResponseEntity.noContent().build();
     }
 

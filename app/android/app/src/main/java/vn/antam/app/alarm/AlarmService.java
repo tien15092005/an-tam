@@ -94,7 +94,16 @@ public class AlarmService extends Service {
     }
 
     public static void stop(Context context) {
-        context.startService(new Intent(context, AlarmService.class).setAction(ACTION_STOP));
+        if (!running) {
+            AlarmStore.clearRinging(context);
+            return;
+        }
+        try {
+            context.startService(new Intent(context, AlarmService.class).setAction(ACTION_STOP));
+        } catch (IllegalStateException e) {
+            // App in the background: the running service is still foreground, so this is rare; log it.
+            Log.w(TAG, "could not stop alarm service", e);
+        }
     }
 
     @Override
@@ -127,6 +136,8 @@ public class AlarmService extends Service {
         // A new alarm while one is still unanswered joins it: one screen, one voice, never two at once.
         AlarmStore.addRinging(this, alarmId, attempt);
         ringingNow.put(alarmId, new AlarmStore.Alarm(alarmId, 0, title, speech == null ? "" : speech, attempt));
+        // An alarm joining an unanswered one: read every medicine still waiting, not only the newest.
+        speech = combinedSpeech();
         ringStartedAt = System.currentTimeMillis();
         handler.removeCallbacks(giveUp);
         handler.postDelayed(giveUp, RING_LIMIT_MS);
@@ -310,15 +321,17 @@ public class AlarmService extends Service {
     }
 
     private void acquireWakeLock() {
-        if (wakeLock != null && wakeLock.isHeld()) return;
+        // Always with a time limit (a ring lasts at most 2 minutes), so a lost stop can never drain the battery.
+        if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         PowerManager pm = getSystemService(PowerManager.class);
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "antam:alarm");
-        wakeLock.acquire(); // Released when the alarm is confirmed or snoozed.
+        wakeLock.acquire(RING_LIMIT_MS + 60_000); // Released earlier when the alarm is answered or snoozed.
     }
 
     /** Nobody answered within the ring limit: go quiet, ring again later unless this was the last attempt. */
     private void ringTimedOut() {
         if (!running) return;
+        boolean ringsAgain = false;
         int lastAttempt = 0;
         long retryAt = AlarmPolicy.retryAt(ringStartedAt, System.currentTimeMillis());
         String title = null;
@@ -326,13 +339,22 @@ public class AlarmService extends Service {
             lastAttempt = Math.max(lastAttempt, a.attempt);
             title = a.title.startsWith("Nhắc lại: ") ? a.title.substring("Nhắc lại: ".length()) : a.title;
             if (AlarmPolicy.mayRingAgain(a.attempt)) {
+                ringsAgain = true;
                 AlarmScheduler.schedule(this, AlarmScheduler.followUpId(a.id), retryAt, "Nhắc lại: " + title, a.speech,
                         a.attempt + 1);
             }
         }
         Log.i(TAG, "alarm " + alarmId + " unanswered after attempt " + lastAttempt);
-        showMissedNotification(title == null ? "uống thuốc" : title, AlarmPolicy.mayRingAgain(lastAttempt) ? retryAt : -1);
+        showMissedNotification(title == null ? "uống thuốc" : title, ringsAgain ? retryAt : -1);
         stopRinging();
+    }
+
+    private String combinedSpeech() {
+        java.util.LinkedHashSet<String> parts = new java.util.LinkedHashSet<>();
+        for (AlarmStore.Alarm a : ringingNow.values()) {
+            if (a.speech != null && !a.speech.isBlank()) parts.add(a.speech.trim());
+        }
+        return String.join(" Và ", parts);
     }
 
     private void showMissedNotification(String title, long retryAt) {
@@ -391,6 +413,8 @@ public class AlarmService extends Service {
         handler.removeCallbacks(giveUp);
         handler.removeCallbacks(speakAgain);
         releaseTone();
+        Vibrator v = getSystemService(Vibrator.class);
+        if (v != null) v.cancel();
         if (tts != null) tts.shutdown();
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         super.onDestroy();

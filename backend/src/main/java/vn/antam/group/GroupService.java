@@ -169,7 +169,7 @@ public class GroupService {
         Instant now = clock.instant();
         invites.findByKindAndElderUserIdAndUsedAtIsNullAndExpiresAtAfter(Invite.Kind.ELDER_DEVICE, elderUserId, now)
                 .forEach(i -> i.expire(now));
-        tokens.revokeAll(elderUserId);
+        tokens.revokeAll(elderUserId, vn.antam.auth.TokenService.Reason.SIGNED_OUT);
         eraser.forgetDevices(elderUserId);
     }
 

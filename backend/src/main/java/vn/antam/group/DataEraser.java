@@ -63,11 +63,11 @@ public class DataEraser {
                 UPDATE elder_profiles SET call_name = ?, phone = NULL, health_note = NULL, birth_year = NULL
                 WHERE user_id = ?
                 """, ERASED_PERSON, elderId);
-        // Push texts of this family name the parent and their medicines; once delivered they have no use.
-        jdbc.update("DELETE FROM notification_outbox WHERE group_id = ? AND status <> 'PENDING'", groupId);
+        // Push texts of this family may name the parent and their medicines, sent or still waiting: drop them all.
+        jdbc.update("DELETE FROM notification_outbox WHERE group_id = ?", groupId);
         jdbc.update("DELETE FROM notification_outbox WHERE user_id = ?", elderId);
         jdbc.update("DELETE FROM devices WHERE user_id = ?", elderId);
-        tokens.revokeAll(elderId);
+        tokens.revokeAll(elderId, vn.antam.auth.TokenService.Reason.SIGNED_OUT);
         users.findById(elderId).ifPresent(User::anonymize);
     }
 

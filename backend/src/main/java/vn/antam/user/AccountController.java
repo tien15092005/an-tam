@@ -61,7 +61,7 @@ public class AccountController {
         }
         jdbc.update("DELETE FROM devices WHERE user_id = ?", me);
         jdbc.update("DELETE FROM notification_outbox WHERE user_id = ?", me);
-        tokens.revokeAll(me);
+        tokens.revokeAll(me, vn.antam.auth.TokenService.Reason.SIGNED_OUT);
         user.anonymize();
         return ResponseEntity.noContent().build();
     }

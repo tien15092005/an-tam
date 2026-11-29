@@ -1,6 +1,7 @@
 # Encryption for backups, using only .NET (works in Windows PowerShell 5.1 and PowerShell 7).
 # File format: "ANTAMBK1" | salt (16) | IV (16) | AES-256-CBC ciphertext | HMAC-SHA256 of everything before (32).
 # Keys come from the passphrase with PBKDF2-SHA256 (200,000 rounds): 32 bytes for AES, 32 for HMAC.
+# Files are processed as streams, so a large photo archive never has to fit in memory.
 
 function Get-BackupPassphrase([string]$root) {
     $env_file = Join-Path $root ".env"
@@ -15,48 +16,96 @@ function Get-BackupKeys([string]$passphrase, [byte[]]$salt) {
         [System.Security.Cryptography.HashAlgorithmName]::SHA256)
     $bytes = $kdf.GetBytes(64)
     $kdf.Dispose()
-    return @{ Aes = $bytes[0..31]; Mac = $bytes[32..63] }
+    return @{ Aes = [byte[]]$bytes[0..31]; Mac = [byte[]]$bytes[32..63] }
+}
+
+# HMAC of the first $length bytes of a file, read in blocks.
+function Get-FileHmac([string]$path, [long]$length, [byte[]]$key) {
+    $hmac = New-Object System.Security.Cryptography.HMACSHA256(,$key)
+    $in = [System.IO.File]::OpenRead($path)
+    try {
+        $buffer = New-Object byte[] 1048576
+        $left = $length
+        while ($left -gt 0) {
+            $n = $in.Read($buffer, 0, [int][Math]::Min($buffer.Length, $left))
+            if ($n -le 0) { throw "$path is shorter than expected" }
+            [void]$hmac.TransformBlock($buffer, 0, $n, $null, 0)
+            $left -= $n
+        }
+        [void]$hmac.TransformFinalBlock((New-Object byte[] 0), 0, 0)
+        return $hmac.Hash
+    } finally {
+        $in.Dispose(); $hmac.Dispose()
+    }
 }
 
 function Protect-BackupFile([string]$plainPath, [string]$outPath, [string]$passphrase) {
-    $magic = [System.Text.Encoding]::ASCII.GetBytes("ANTAMBK1")
     $salt = New-Object byte[] 16
-    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-    $rng.GetBytes($salt)
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($salt)
     $keys = Get-BackupKeys $passphrase $salt
     $aes = [System.Security.Cryptography.Aes]::Create()
-    $aes.Key = [byte[]]$keys.Aes
+    $aes.Key = $keys.Aes
     $aes.GenerateIV()
-    $plain = [System.IO.File]::ReadAllBytes($plainPath)
-    $cipher = $aes.CreateEncryptor().TransformFinalBlock($plain, 0, $plain.Length)
-    $body = New-Object System.IO.MemoryStream
-    $body.Write($magic, 0, 8); $body.Write($salt, 0, 16); $body.Write($aes.IV, 0, 16); $body.Write($cipher, 0, $cipher.Length)
-    $hmac = New-Object System.Security.Cryptography.HMACSHA256(,[byte[]]$keys.Mac)
-    $tag = $hmac.ComputeHash($body.ToArray())
-    $body.Write($tag, 0, 32)
-    [System.IO.File]::WriteAllBytes($outPath, $body.ToArray())
-    $aes.Dispose(); $hmac.Dispose(); $body.Dispose()
+    $out = [System.IO.File]::Create($outPath)
+    try {
+        $out.Write([System.Text.Encoding]::ASCII.GetBytes("ANTAMBK1"), 0, 8)
+        $out.Write($salt, 0, 16)
+        $out.Write($aes.IV, 0, 16)
+        $crypto = New-Object System.Security.Cryptography.CryptoStream($out, $aes.CreateEncryptor(),
+            [System.Security.Cryptography.CryptoStreamMode]::Write, $true)
+        $in = [System.IO.File]::OpenRead($plainPath)
+        try { $in.CopyTo($crypto) } finally { $in.Dispose() }
+        $crypto.FlushFinalBlock()
+        $crypto.Dispose()
+    } finally {
+        $out.Dispose(); $aes.Dispose()
+    }
+    $length = (Get-Item $outPath).Length
+    $tag = Get-FileHmac $outPath $length $keys.Mac
+    $append = [System.IO.File]::Open($outPath, [System.IO.FileMode]::Append)
+    try { $append.Write($tag, 0, 32) } finally { $append.Dispose() }
 }
 
 function Unprotect-BackupFile([string]$encPath, [string]$outPath, [string]$passphrase) {
-    $all = [System.IO.File]::ReadAllBytes($encPath)
-    if ($all.Length -lt 8 + 16 + 16 + 16 + 32 -or [System.Text.Encoding]::ASCII.GetString($all, 0, 8) -ne "ANTAMBK1") {
-        throw "$encPath is not an An Tam backup"
-    }
-    $salt = $all[8..23]; $iv = $all[24..39]
-    $keys = Get-BackupKeys $passphrase ([byte[]]$salt)
-    $hmac = New-Object System.Security.Cryptography.HMACSHA256(,[byte[]]$keys.Mac)
-    $tag = $hmac.ComputeHash($all, 0, $all.Length - 32)
-    $hmac.Dispose()
-    $given = $all[($all.Length - 32)..($all.Length - 1)]
+    $total = (Get-Item $encPath).Length
+    $in = [System.IO.File]::OpenRead($encPath)
+    $head = New-Object byte[] 40
+    try {
+        if ($total -lt 40 + 16 + 32 -or $in.Read($head, 0, 40) -ne 40 -or
+            [System.Text.Encoding]::ASCII.GetString($head, 0, 8) -ne "ANTAMBK1") {
+            throw "$encPath is not an An Tam backup"
+        }
+        $in.Seek($total - 32, [System.IO.SeekOrigin]::Begin) | Out-Null
+        $given = New-Object byte[] 32
+        [void]$in.Read($given, 0, 32)
+    } finally { $in.Dispose() }
+    $salt = [byte[]]$head[8..23]; $iv = [byte[]]$head[24..39]
+    $keys = Get-BackupKeys $passphrase $salt
+    $tag = Get-FileHmac $encPath ($total - 32) $keys.Mac
     $diff = 0
     for ($i = 0; $i -lt 32; $i++) { $diff = $diff -bor ($tag[$i] -bxor $given[$i]) }
     if ($diff -ne 0) { throw "Wrong passphrase, or $encPath is damaged" }
+
     $aes = [System.Security.Cryptography.Aes]::Create()
-    $aes.Key = [byte[]]$keys.Aes
-    $aes.IV = [byte[]]$iv
-    $cipherLength = $all.Length - 40 - 32
-    $plain = $aes.CreateDecryptor().TransformFinalBlock($all, 40, $cipherLength)
-    [System.IO.File]::WriteAllBytes($outPath, $plain)
-    $aes.Dispose()
+    $aes.Key = $keys.Aes
+    $aes.IV = $iv
+    $in = [System.IO.File]::OpenRead($encPath)
+    $out = [System.IO.File]::Create($outPath)
+    try {
+        $in.Seek(40, [System.IO.SeekOrigin]::Begin) | Out-Null
+        $crypto = New-Object System.Security.Cryptography.CryptoStream($out, $aes.CreateDecryptor(),
+            [System.Security.Cryptography.CryptoStreamMode]::Write, $true)
+        $buffer = New-Object byte[] 1048576
+        $left = $total - 40 - 32
+        while ($left -gt 0) {
+            $n = $in.Read($buffer, 0, [int][Math]::Min($buffer.Length, $left))
+            if ($n -le 0) { throw "$encPath is shorter than expected" }
+            $crypto.Write($buffer, 0, $n)
+            $left -= $n
+        }
+        $crypto.FlushFinalBlock()
+        $crypto.Dispose()
+    } finally {
+        $in.Dispose(); $out.Dispose(); $aes.Dispose()
+    }
 }

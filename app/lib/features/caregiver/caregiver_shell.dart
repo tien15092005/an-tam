@@ -173,12 +173,11 @@ class FamilyTab extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        if (!group.iAmOwner)
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-            onPressed: () => leaveGroup(context, ref, group),
-            child: const Text('Rời gia đình này'),
-          ),
+        TextButton(
+          style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+          onPressed: () => leaveGroup(context, ref, group),
+          child: const Text('Rời gia đình này'),
+        ),
         TextButton(
           style: TextButton.styleFrom(foregroundColor: AppColors.danger),
           onPressed: () => _deleteAccount(context, ref),

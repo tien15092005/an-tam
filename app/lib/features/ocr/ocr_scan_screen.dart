@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/tokens.dart';
 import '../../domain/pii_filter.dart';
+import '../medications/medication_form_screen.dart';
 import 'ocr_api.dart';
 import 'ocr_review_screen.dart';
 
@@ -16,11 +17,15 @@ import 'ocr_review_screen.dart';
 /// personal lines are removed → suggestions → mandatory review. The photo never leaves the phone unless
 /// the caregiver later ticks "Dùng ảnh này cho người già".
 class OcrScanScreen extends ConsumerStatefulWidget {
-  const OcrScanScreen({super.key, required this.groupId, required this.elderUserId, this.startDate});
+  const OcrScanScreen(
+      {super.key, required this.groupId, required this.elderUserId, this.startDate, this.openedFromForm = true});
 
   final int groupId;
   final int elderUserId;
   final DateTime? startDate;
+
+  /// From the medicine form: "Nhập tay" goes back to it. From "+ Thêm": "Nhập tay" opens the form in its place.
+  final bool openedFromForm;
 
   @override
   ConsumerState<OcrScanScreen> createState() => _OcrScanScreenState();
@@ -46,6 +51,7 @@ class _OcrScanScreenState extends ConsumerState<OcrScanScreen> {
       ],
     );
     final path = cropped?.path ?? picked.path;
+    if (!mounted) return;
     setState(() {
       _busy = true;
       _status = 'Đang đọc chữ trên máy...';
@@ -65,6 +71,7 @@ class _OcrScanScreenState extends ConsumerState<OcrScanScreen> {
       _fail('Ảnh không có chữ đọc được. Hãy chụp gần và đủ sáng hơn.');
       return;
     }
+    if (!mounted) return;
     setState(() => _status = 'Đang tách thông tin thuốc...');
     List<ParsedItem> items;
     try {
@@ -110,7 +117,13 @@ class _OcrScanScreenState extends ConsumerState<OcrScanScreen> {
             TextButton(
               onPressed: () {
                 Navigator.pop(c);
-                Navigator.of(context).pop(false); // back to the manual form
+                if (widget.openedFromForm) {
+                  Navigator.of(context).pop(false); // back to the manual form
+                } else {
+                  Navigator.of(context).pushReplacement(MaterialPageRoute<bool>(
+                      builder: (_) => MedicationFormScreen(
+                          groupId: widget.groupId, elderUserId: widget.elderUserId, startDate: widget.startDate)));
+                }
               },
               child: const Text('Nhập tay'),
             ),

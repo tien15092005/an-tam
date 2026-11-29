@@ -62,6 +62,7 @@ class _OcrReviewScreenState extends ConsumerState<OcrReviewScreen> {
     for (final it in chosen) {
       if (it.name.trim().isEmpty) return _say('Có thuốc chưa có tên.');
       if (it.times.isEmpty) return _say('Chọn giờ uống cho ${it.name}: giấy tờ không ghi, app không tự đoán.');
+      if (it.days != null && it.days! < 1) return _say('Số ngày dùng của ${it.name} phải từ 1 trở lên.');
     }
     setState(() => _saving = true);
     final api = ref.read(medicationsApiProvider);
@@ -77,6 +78,8 @@ class _OcrReviewScreenState extends ConsumerState<OcrReviewScreen> {
           endDate: it.days == null ? null : _start.add(Duration(days: it.days! - 1)),
         )..source = widget.type.source;
         final m = await api.create(widget.groupId, widget.elderUserId, d);
+        // Saved: untick it, so if a later medicine fails, saving again does not create this one twice.
+        if (mounted) setState(() => _keep[widget.items.indexOf(it)] = false);
         if (_usePhoto && chosen.length == 1) {
           final bytes = await File(widget.imagePath).readAsBytes();
           await api.addImage(widget.groupId, m.id, ImageKind.package, bytes, 'scan.jpg');

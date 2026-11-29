@@ -45,6 +45,11 @@ public final class AlarmPolicy {
         return now - triggerAtMillis < CATCH_UP_MS ? Rearm.RING_NOW : Rearm.DROP;
     }
 
+    /** Missed alarms re-armed after a restart ring a few seconds apart (they then join one ring). */
+    public static long catchUpAt(long now, int index) {
+        return now + 5_000 + index * 1_000L;
+    }
+
     public static boolean volumeTooLow(int volume, int max) {
         return max <= 0 || volume < Math.ceil(max * MIN_ALARM_VOLUME);
     }

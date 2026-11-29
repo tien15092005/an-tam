@@ -104,14 +104,20 @@ public final class AlarmScheduler {
      */
     static void rearmAll(Context context) {
         long now = System.currentTimeMillis();
+        int catchUp = 0;
         for (AlarmStore.Alarm a : AlarmStore.all(context)) {
-            switch (AlarmPolicy.onRestart(a.triggerAtMillis, now)) {
-                case ARM -> arm(context, a.id, a.triggerAtMillis);
-                case RING_NOW -> {
-                    AlarmStore.remove(context, a.id);
-                    AlarmService.start(context, a);
+            // One broken entry must not stop the others from being re-armed.
+            try {
+                switch (AlarmPolicy.onRestart(a.triggerAtMillis, now)) {
+                    case ARM -> arm(context, a.id, a.triggerAtMillis);
+                    // Not AlarmService.start(): Android 12+ (and 15+ after boot) forbids starting a media
+                    // foreground service from this broadcast. An alarm clock a few seconds out may start it.
+                    case RING_NOW -> schedule(context, a.id, AlarmPolicy.catchUpAt(now, catchUp++), a.title, a.speech,
+                            a.attempt);
+                    case DROP -> AlarmStore.remove(context, a.id);
                 }
-                case DROP -> AlarmStore.remove(context, a.id);
+            } catch (RuntimeException e) {
+                android.util.Log.w(AlarmService.TAG, "could not re-arm alarm " + a.id, e);
             }
         }
     }

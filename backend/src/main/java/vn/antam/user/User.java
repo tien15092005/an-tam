@@ -36,6 +36,13 @@ public class User {
     @Column(nullable = false)
     private boolean disabled;
 
+    /**
+     * Goes up each time all sessions end (lost phone, new password...). Access tokens carry the number they were
+     * issued with; an older number is refused at once. Exact, unlike comparing times rounded to seconds.
+     */
+    @Column(name = "token_version", nullable = false)
+    private int tokenVersion;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -116,6 +123,14 @@ public class User {
 
     public String getPhone() {
         return phone;
+    }
+
+    public void endSessions() {
+        this.tokenVersion++;
+    }
+
+    public int getTokenVersion() {
+        return tokenVersion;
     }
 
     public boolean isDisabled() {

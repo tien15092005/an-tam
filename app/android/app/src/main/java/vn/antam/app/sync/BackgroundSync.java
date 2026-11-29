@@ -32,7 +32,8 @@ public final class BackgroundSync {
     private static final String KEY_ENABLED = "enabled";
     private static final String KEY_INTERVAL = "interval_ms";
     static final long INTERVAL_MS = 3 * AlarmManager.INTERVAL_HOUR;
-    private static final long TIMEOUT_MS = 50_000;
+    // A background broadcast may run about a minute; finish well before (goAsync from SyncReceiver).
+    private static final long TIMEOUT_MS = 40_000;
 
     private BackgroundSync() {
     }
@@ -62,7 +63,7 @@ public final class BackgroundSync {
     }
 
     /** From SyncReceiver: the open app refreshes itself; otherwise a headless engine does it. */
-    static void runFromAlarm(Context app, Runnable onFinished) {
+    public static void runFromAlarm(Context app, Runnable onFinished) {
         if (vn.antam.app.MainActivity.requestSyncInOpenApp()) {
             Log.i(TAG, "background sync handed to the open app");
             onFinished.run();
@@ -95,9 +96,14 @@ public final class BackgroundSync {
     private static void start(Context app, FlutterLoader loader, Handler main, Runnable onFinished) {
         FlutterEngine engine = new FlutterEngine(app);
         AtomicBoolean finished = new AtomicBoolean(false);
+        android.os.PowerManager pm = app.getSystemService(android.os.PowerManager.class);
+        android.os.PowerManager.WakeLock wake = pm == null ? null
+                : pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "antam:sync");
+        if (wake != null) wake.acquire(TIMEOUT_MS + 5_000);
         Runnable finish = () -> {
             if (!finished.compareAndSet(false, true)) return;
             engine.destroy();
+            if (wake != null && wake.isHeld()) wake.release();
             onFinished.run();
         };
         AlarmChannelCore.attach(app, engine.getDartExecutor().getBinaryMessenger());

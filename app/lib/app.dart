@@ -120,7 +120,18 @@ class _AnTamAppState extends ConsumerState<AnTamApp> with WidgetsBindingObserver
 
   /// The phone switched between light and dark: rebuild every screen with the other palette.
   @override
-  void didChangePlatformBrightness() => setState(() {});
+  void didChangePlatformBrightness() {
+    AppColors.dark = WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
+    setState(() {});
+    // Colours are read while widgets build: ask every widget to build again. Unlike re-creating the tree,
+    // this keeps what is typed in forms, open sheets and running timers (the phone may switch at sunset).
+    void rebuild(Element e) {
+      e.markNeedsBuild();
+      e.visitChildren(rebuild);
+    }
+
+    (context as Element).visitChildren(rebuild);
+  }
 
   void _onPush(String kind, Map<String, dynamic> data, {required bool elder}) {
     if (elder) {
@@ -145,7 +156,7 @@ class _AnTamAppState extends ConsumerState<AnTamApp> with WidgetsBindingObserver
         // Tried again at the next sign-in or app start.
       }
     });
-    // Light or dark follows the phone. Colours are read while screens build, so a switch remounts them.
+    // Light or dark follows the phone (see didChangePlatformBrightness).
     AppColors.dark = WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
     return MaterialApp.router(
       scaffoldMessengerKey: scaffoldMessengerKey,
@@ -153,7 +164,6 @@ class _AnTamAppState extends ConsumerState<AnTamApp> with WidgetsBindingObserver
       debugShowCheckedModeBanner: false,
       theme: AppTheme.build(UiDensity.caregiver),
       routerConfig: ref.watch(routerProvider),
-      builder: (context, child) => KeyedSubtree(key: ValueKey(AppColors.dark), child: child ?? const SizedBox()),
     );
   }
 }

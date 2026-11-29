@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
 
     <!-- Medication alarms (plan §9). USE_EXACT_ALARM is granted automatically on Android 13+
@@ -74,6 +75,18 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Our subclass of the Firebase plugin's service: also syncs an elder phone when a data push arrives
+             while the app is closed (push/AnTamMessagingService.java). -->
+        <service
+            android:name="io.flutter.plugins.firebase.messaging.FlutterFirebaseMessagingService"
+            tools:node="remove" />
+        <service
+            android:name=".push.AnTamMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

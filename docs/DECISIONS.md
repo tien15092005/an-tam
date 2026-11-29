@@ -295,3 +295,64 @@ Xem `docs/REVIEW.md`, mục N1 và N2.
 - **L13:** tách 4 màn hình lớn thành các file `part`. Riêng `TodayService` ở backend chưa tách.
 - **L14:** chuyển sang `package:material_ui`, nên `flutter analyze` không còn cảnh báo nào.
 
+## Sửa theo bản review thứ hai (30/11/2026)
+
+Mình kiểm tra từng điểm trong code trước khi sửa. Có một điểm không đúng: cửa sổ ân hạn 2 phút của refresh token **không** kéo dài được, vì `rotate()` giữ nguyên mốc thời gian lần xoay đầu tiên. Ý phụ đi kèm thì đúng, nên đã sửa: token thay thế giờ cũng được khóa dòng.
+
+**Báo thức và đồng bộ**
+- **Reo bù sau khi khởi động lại:** không còn gọi `AlarmService.start()` từ broadcast khởi động máy hay đổi giờ (Android 12+ và 15+ cấm, gọi vào sẽ làm sập phần đặt lại báo thức). Báo thức bị lỡ được đặt lại cho 5 giây sau bằng `setAlarmClock`. Mỗi báo thức nằm trong try/catch riêng.
+- **Hai báo thức cùng reo:** đọc lời nhắc của cả hai thay vì chỉ cái mới nhất. Thông báo "sẽ nhắc lại" đúng nếu còn bất kỳ báo thức nào được reo lại.
+- **Wakelock:** wakelock của báo thức luôn có giới hạn thời gian. Đóng dịch vụ thì tắt cả rung. Danh sách đang reo bị hỏng thì bỏ qua thay vì làm sập app. Đồng bộ nền giữ wakelock (tối đa 45 giây) và kết thúc trước 40 giây.
+- **Tin đẩy khi app đang tắt:** `AnTamMessagingService` (lớp con của dịch vụ Firebase của plugin) nhận tin `SCHEDULE_CHANGED` hoặc `DOSE_MARKED` rồi chạy đồng bộ ngay trên máy người già, kể cả khi app đang tắt.
+- **Tập thể dục:** `reloadLocal()` đọc lại cả các buổi tập. Bấm "TÔI ĐI TẬP ĐÂY" hủy luôn các lần nhắc lại.
+- **Hoãn báo thức:** hoãn một báo thức có cả thuốc và bài tập thì giữ đủ lời nhắc của cả hai.
+- **Liều quanh nửa đêm:** liều 23:55 được đánh dấu lúc 00:05 vẫn hủy được các lần nhắc lại.
+- **Ảnh thuốc:** một ảnh tải lỗi không còn làm hỏng cả lần đồng bộ lịch.
+
+**App**
+- **Nhận dạng giọng nói:**
+  - "hết" chỉ tính là hết thuốc khi đi kèm chữ "thuốc".
+  - Chữ "không" hay "ổn" đứng một mình chỉ tính là "không có gì" khi đó là cả câu trả lời.
+- **Mục "Cần bạn xem":** chỉ ẩn cảnh báo "chưa xác nhận" khi trùng đúng người già, đúng ngày và đúng giờ.
+- **Màn Kiểm tra máy:**
+  - Ô tổng quan tính cả lỗi múi giờ.
+  - Chỉ hiện "Đang nhỏ hơn một nửa" khi âm lượng thật sự nhỏ.
+  - Xin quyền thông báo trước, chỉ mở cài đặt khi vẫn bị từ chối.
+- **Rời gia đình:** người con duy nhất cũng thấy nút rời gia đình (máy chủ sẽ hỏi xác nhận xóa gia đình).
+- **Lỗi 401 cùng lúc:** nhiều request cùng gặp lỗi 401 thì chỉ làm mới phiên một lần.
+- **Thiết bị:** gửi đúng nền tảng (iPhone hay Android) và tên thiết bị.
+- **OCR:**
+  - Số ngày dùng phải từ 1 trở lên.
+  - Thuốc đã lưu xong được bỏ chọn, nên lưu lại không bị trùng.
+  - "Nhập tay" từ nút "+ Thêm" mở thẳng form nhập tay.
+- **Kiểm tra `mounted`:** đã thêm trước `setState` sau `await` ở các màn đăng nhập, ghép máy, mật khẩu và OCR.
+- **Bấm đúp:** bấm đúp khi trả lời muộn không còn gửi 2 lần.
+- **Một giờ có nhiều thuốc:** nếu có thuốc chưa uống được thì dòng đó không còn hiện "Đã uống".
+- **Đổi sáng/tối:** app vẽ lại mọi widget thay vì tạo lại cả cây, nên không mất nội dung đang nhập.
+
+**Bảo mật**
+- **Mã đặt lại mật khẩu:**
+  - Người đặt lịch thuốc tạo được mã cho mọi người con khác; người con khác chỉ tạo được mã cho người đặt lịch thuốc. Hai người con thường không tạo mã cho nhau.
+  - Mỗi lần tạo mã đều ghi vào `audit_logs`, và chủ tài khoản nhận ngay thông báo đẩy. Khi mật khẩu được đặt lại cũng có thông báo.
+  - Giới hạn số lần thử tính theo email + địa chỉ.
+  - Rủi ro còn lại: người tạo mã về lý thuyết có thể tự dùng mã đó. Đây là cái giá của cách "anh chị em đặt lại hộ" không dùng email. Thông báo đẩy giúp chủ tài khoản biết ngay.
+- **Lý do kết thúc phiên (`revoke_reason`):** máy chủ phân biệt token bị gửi lại (có thể chỉ là mất phản hồi) với máy bị đăng xuất có chủ đích.
+  - Mất máy, ghép máy mới, xóa tài khoản và đổi mật khẩu: máy chủ trả `device_signed_out`, app xóa sạch thuốc, ảnh, danh bạ và báo thức.
+  - Chỉ trường hợp token bị gửi lại mới giữ lại dữ liệu như N1.
+- **`token_version`:** mỗi lần kết thúc mọi phiên thì số này tăng lên. Access token mang theo số lúc được cấp, số cũ bị từ chối ngay, không còn hiệu lực thêm 15 phút.
+- **Xóa người già:** xóa cả thông báo đang chờ gửi của gia đình, vì chúng có thể chứa tên.
+- **`ClientIp`:** chỉ tin header Cloudflare khi request đến từ loopback hoặc mạng Docker (`172.16.0.0/12`), không tin cả mạng LAN. Cấu hình được bằng `TRUSTED_PROXIES`.
+- **`jsonEscape`:** xử lý cả xuống dòng, tab và ký tự điều khiển.
+
+**Sao lưu**
+- Mã hóa và giải mã theo từng phần, không đọc cả file vào RAM.
+- File tạm chưa mã hóa (trong `/tmp` của container và trong `backups/`) luôn bị xóa, kể cả khi có bước lỗi.
+- Tham số `-Stamp` được kiểm tra định dạng.
+- Khôi phục thật dừng backend trong lúc khôi phục database, rồi thay đúng toàn bộ thư mục ảnh.
+- Đã chạy thử sao lưu và khôi phục thử thành công. Khôi phục thật chưa chạy vì sẽ ghi đè dữ liệu đang dùng.
+
+**Còn lại, chưa làm**
+- Widget test cho các màn hình chính.
+- Test Robolectric cho `AlarmService` và `AlarmScheduler`.
+- Thử trên điện thoại thật: khởi động lại máy, Doze, FCM thật, micro.
+

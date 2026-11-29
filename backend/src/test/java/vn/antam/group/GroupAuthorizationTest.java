@@ -209,6 +209,34 @@ class GroupAuthorizationTest extends IntegrationTest {
     }
 
     @Test
+    void anOrdinaryMemberCannotMakeAResetCodeForAnotherMemberAndTheOwnerIsToldAboutEveryCode() throws Exception {
+        Account second = registerCaregiver("Chi Mai");
+        String invite = read(body(mvc.perform(as(owner, post("/api/groups/" + groupId + "/invites"))).andReturn()), "$.code");
+        mvc.perform(json(as(second, post("/api/invites/accept")), "{\"code\":\"" + invite + "\"}")).andExpect(status().isOk());
+        mvc.perform(as(member, post("/api/groups/" + groupId + "/members/" + second.id() + "/password-reset")))
+                .andExpect(status().isForbidden());
+        mvc.perform(as(owner, post("/api/groups/" + groupId + "/members/" + second.id() + "/password-reset")))
+                .andExpect(status().isCreated());
+        mvc.perform(as(member, post("/api/groups/" + groupId + "/members/" + owner.id() + "/password-reset")))
+                .andExpect(status().isCreated());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM notification_outbox WHERE user_id = ? AND kind = 'ACCOUNT'",
+                Integer.class, owner.id())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_logs WHERE group_id = ? AND action = 'PASSWORD_RESET_CODE'",
+                Integer.class, groupId)).isEqualTo(2);
+    }
+
+    @Test
+    void aReplayedTokenKeepsTheElderPhoneButAPairedReplacementSignsTheOldOneOut() throws Exception {
+        String second = read(body(refresh(elder.refreshToken()).andExpect(status().isOk()).andReturn()), "$.refreshToken");
+        refresh(second).andExpect(status().isOk());
+        refresh(elder.refreshToken()).andExpect(jsonPath("$.code").value("invalid_session")); // maybe a lost reply
+        Account fresh = pairElder(pairingCode(owner, groupId, elderId));
+        Account newPhone = pairElder(pairingCode(owner, groupId, elderId));
+        refresh(fresh.refreshToken()).andExpect(jsonPath("$.code").value("device_signed_out"));  // replaced phone
+        refresh(newPhone.refreshToken()).andExpect(status().isOk());
+    }
+
+    @Test
     void changingThePasswordNeedsTheCurrentOneAndEndsOtherSessions() throws Exception {
         mvc.perform(json(as(member, post("/api/me/password")), "{\"currentPassword\":\"sai-roi-123\",\"newPassword\":\"matkhaumoi456\"}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("wrong_password"));
@@ -229,7 +257,12 @@ class GroupAuthorizationTest extends IntegrationTest {
     void theOwnerCanSignOutALostElderPhone() throws Exception {
         mvc.perform(as(member, post("/api/groups/" + groupId + "/elders/" + elderId + "/sign-out"))).andExpect(status().isForbidden());
         mvc.perform(as(owner, post("/api/groups/" + groupId + "/elders/" + elderId + "/sign-out"))).andExpect(status().isNoContent());
-        refresh(elder.refreshToken()).andExpect(status().isUnauthorized());
+        // The lost phone is told to forget everything, not just to pair again...
+        refresh(elder.refreshToken()).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("device_signed_out"));
+        // ...and its access token stops working at once, not after 15 minutes.
+        mvc.perform(as(elder, get("/api/me/schedule"))).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("invalid_session"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM devices WHERE user_id = ?", Integer.class, elderId)).isZero();
         mvc.perform(as(owner, get("/api/groups/" + groupId))).andExpect(jsonPath("$.members.length()").value(3)); // data stays
     }
 

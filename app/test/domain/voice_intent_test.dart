@@ -34,6 +34,12 @@ void main() {
       'vấn đề khác': IssueIntent.other,
       'ừm để xem': IssueIntent.unknown,
       'mất thuốc mà còn thấy mệt': IssueIntent.unknown, // two problems: do not guess
+      // "hết" alone is not running out of medicine; a bare "không" only counts as the whole answer.
+      'Không có vấn đề gì hết': IssueIntent.none,
+      'uống hết rồi': IssueIntent.unknown,
+      'không': IssueIntent.none,
+      'không ăn được': IssueIntent.unknown,
+      'thuốc hết rồi con ơi': IssueIntent.outOf,
     };
     cases.forEach((said, expected) => test('"$said" → $expected', () => expect(classifyIssue(said), expected)));
   });

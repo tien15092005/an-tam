@@ -7,6 +7,8 @@ import '../../core/theme/tokens.dart';
 class AlertItem {
   const AlertItem({
     required this.id,
+    this.elderUserId,
+    this.scheduledDate,
     required this.elderName,
     required this.kind,
     this.medicationNames,
@@ -17,6 +19,10 @@ class AlertItem {
   });
 
   final int id;
+  final int? elderUserId;
+
+  /// The dose's day (yyyy-MM-dd) for dose alerts.
+  final String? scheduledDate;
   final String elderName;
   final String kind;
   final String? medicationNames;
@@ -27,6 +33,8 @@ class AlertItem {
 
   factory AlertItem.fromJson(Map<String, dynamic> j) => AlertItem(
         id: j['id'] as int,
+        elderUserId: j['elderUserId'] as int?,
+        scheduledDate: j['scheduledDate'] as String?,
         elderName: j['elderName'] as String? ?? '',
         kind: j['kind'] as String,
         medicationNames: j['medicationNames'] as String?,

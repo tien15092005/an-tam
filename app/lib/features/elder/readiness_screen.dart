@@ -37,6 +37,8 @@ class _ReadinessScreenState extends ConsumerState<ReadinessScreen> {
   @override
   Widget build(BuildContext context) {
     final r = ref.watch(readinessProvider);
+    // The top card must agree with every item below, the clock zone included.
+    final zoneWrong = ref.watch(elderScheduleProvider).value?.clockZoneDiffers(DateTime.now()) ?? false;
     return Theme(
       data: AppTheme.build(UiDensity.elder),
       child: Builder(
@@ -56,20 +58,22 @@ class _ReadinessScreenState extends ConsumerState<ReadinessScreen> {
                   padding: const EdgeInsets.all(AppSpacing.lg),
                   children: [
                     Card(
-                      color: r.alarmsReady ? AppColors.okSoft : AppColors.warnSoft,
+                      color: (r.alarmsReady && !zoneWrong) ? AppColors.okSoft : AppColors.warnSoft,
                       child: Padding(
                         padding: const EdgeInsets.all(AppSpacing.md),
                         child: Row(
                           children: [
                             Icon(
-                              r.alarmsReady ? Icons.verified : Icons.warning_amber,
-                              color: r.alarmsReady ? AppColors.ok : AppColors.warn,
+                              (r.alarmsReady && !zoneWrong) ? Icons.verified : Icons.warning_amber,
+                              color: (r.alarmsReady && !zoneWrong) ? AppColors.ok : AppColors.warn,
                               size: 40,
                             ),
                             const SizedBox(width: AppSpacing.md),
                             Expanded(
                               child: Text(
-                                r.alarmsReady ? 'Máy đã sẵn sàng nhắc thuốc.' : 'Còn mục chưa bật. Nhờ con bật giúp.',
+                                (r.alarmsReady && !zoneWrong)
+                                    ? 'Máy đã sẵn sàng nhắc thuốc.'
+                                    : 'Còn mục chưa bật. Nhờ con bật giúp.',
                                 style: text.titleMedium,
                               ),
                             ),
@@ -114,7 +118,9 @@ class _ReadinessScreenState extends ConsumerState<ReadinessScreen> {
                     _Item(
                       ok: r.alarmVolume,
                       title: 'Âm lượng báo thức',
-                      why: 'Để nghe được giọng đọc và chuông. Đang nhỏ hơn một nửa.',
+                      why: r.alarmVolume
+                          ? 'Để nghe được giọng đọc và chuông.'
+                          : 'Để nghe được giọng đọc và chuông. Đang nhỏ hơn một nửa.',
                       fixLabel: 'Tăng âm lượng',
                       fixIcon: Icons.volume_up,
                       onFix: () async {
@@ -122,7 +128,7 @@ class _ReadinessScreenState extends ConsumerState<ReadinessScreen> {
                         ref.invalidate(readinessProvider);
                       },
                     ),
-                    if (ref.watch(elderScheduleProvider).value?.clockZoneDiffers(DateTime.now()) ?? false)
+                    if (zoneWrong)
                       _Item(
                         ok: false,
                         title: 'Múi giờ của máy',

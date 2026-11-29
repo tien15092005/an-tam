@@ -122,9 +122,16 @@ class _Hero extends StatelessWidget {
 
 /// "Cần bạn xem": doses nobody confirmed and problems the parent reported. Hidden when all is well.
 class _NeedsYou extends ConsumerWidget {
-  const _NeedsYou({required this.groupId, required this.view, required this.alerts, required this.onMark});
+  const _NeedsYou({
+    required this.groupId,
+    required this.elderUserId,
+    required this.view,
+    required this.alerts,
+    required this.onMark,
+  });
 
   final int groupId;
+  final int elderUserId;
   final DayView view;
   final List<AlertItem> alerts;
   final void Function(String time, List<DaySlot> slots) onMark;
@@ -136,7 +143,13 @@ class _NeedsYou extends ConsumerWidget {
         if (e.value.any((s) => s.status == 'MISSED' && s.canMark)) e.key: e.value.where((s) => s.status == 'MISSED').toList(),
     };
     // A "chưa xác nhận" alert for a dose already shown above would say the same thing twice.
-    final others = alerts.where((a) => !(a.kind == 'NOT_CONFIRMED' && missed.containsKey(a.scheduledTime))).toList();
+    final today = ymd(view.date);
+    final others = alerts
+        .where((a) => !(a.kind == 'NOT_CONFIRMED' &&
+            a.elderUserId == elderUserId &&
+            a.scheduledDate == today &&
+            missed.containsKey(a.scheduledTime)))
+        .toList();
     final count = missed.length + others.length;
     if (count == 0) return const SizedBox.shrink();
 

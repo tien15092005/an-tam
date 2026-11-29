@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
+
 import '../../core/push/push.dart';
 import '../../reminder/alarm_channel.dart';
 
@@ -85,6 +87,8 @@ final authDioProvider = Provider<Dio>(
   ),
 );
 
+String get _deviceName => defaultTargetPlatform == TargetPlatform.iOS ? 'iPhone' : 'Android';
+
 /// Null when signed out. Screens and the router watch this.
 class SessionNotifier extends AsyncNotifier<Session?> {
   @override
@@ -111,7 +115,7 @@ class SessionNotifier extends AsyncNotifier<Session?> {
             'password': password,
             'displayName': displayName,
             'phone': phone,
-            'deviceName': 'Android',
+            'deviceName': _deviceName,
           },
         );
     await _save(r.data!);
@@ -122,7 +126,7 @@ class SessionNotifier extends AsyncNotifier<Session?> {
         .read(authDioProvider)
         .post<Map<String, dynamic>>(
           '/api/auth/login',
-          data: {'email': email, 'password': password, 'deviceName': 'Android'},
+          data: {'email': email, 'password': password, 'deviceName': _deviceName},
         );
     await _save(r.data!);
   }
@@ -149,14 +153,14 @@ class SessionNotifier extends AsyncNotifier<Session?> {
   /// Changing the password signs out every other phone; this one gets a fresh session.
   Future<void> changePassword(String current, String next) async {
     final r = await ref.read(dioProvider).post<Map<String, dynamic>>(
-        '/api/me/password', data: {'currentPassword': current, 'newPassword': next, 'deviceName': 'Android'});
+        '/api/me/password', data: {'currentPassword': current, 'newPassword': next, 'deviceName': _deviceName});
     await _save(r.data!);
   }
 
   /// A forgotten password, with the one-time code a sibling created. Signs in on this phone.
   Future<void> resetPassword(String email, String code, String next) async {
     final r = await ref.read(authDioProvider).post<Map<String, dynamic>>(
-        '/api/auth/password-reset', data: {'email': email, 'code': code, 'newPassword': next, 'deviceName': 'Android'});
+        '/api/auth/password-reset', data: {'email': email, 'code': code, 'newPassword': next, 'deviceName': _deviceName});
     await _save(r.data!);
   }
 
@@ -173,7 +177,11 @@ class SessionNotifier extends AsyncNotifier<Session?> {
     } on DioException catch (e) {
       // Only a definite "no" from the server ends the session; being offline must not sign the elder out.
       final code = e.response?.statusCode;
-      if (code == 401 && current.isElder) {
+      if (code == 401 && errorCode(e) == 'device_signed_out') {
+        // Signed out on purpose (a lost phone, or a new phone paired for this parent): forget everything here,
+        // medicines, photos, contacts and alarms included.
+        await signOutLocally();
+      } else if (code == 401 && current.isElder) {
         // An elder phone must keep reminding from its saved copy: mark it, ask for a new code, clear nothing.
         final expired = current.asExpired();
         await ref.read(sessionStoreProvider).write(expired);

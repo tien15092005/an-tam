@@ -43,7 +43,8 @@ IssueIntent classifyIssue(String heard) {
   if (n.trim().isEmpty) return IssueIntent.unknown;
   final matches = <IssueIntent>{
     if (_has(n, ['mat thuoc', 'lam mat', 'roi mat', 'khong thay thuoc', 'tim khong thay'])) IssueIntent.lost,
-    if (_has(n, ['het thuoc', 'het roi', 'khong con thuoc', 'het'])) IssueIntent.outOf,
+    // Only with "thuốc": "không có gì hết" and "uống hết rồi" are not about running out.
+    if (_has(n, ['het thuoc', 'khong con thuoc', 'het sach thuoc', 'thuoc het'])) IssueIntent.outOf,
     if (_has(n, ['trong khac', 'khac mau', 'la qua', 'khong chac', 'khong giong', 'thuoc la'])) IssueIntent.unsure,
     // Without diacritics "đau" (pain) equals "đâu" (a filler word), so pain only counts with a body word.
     if (_has(n, ['met', 'thay met', 'khong khoe', 'bi dau', 'dau qua', 'dau dau', 'dau bung', 'dau nguc', 'chong mat',
@@ -52,6 +53,10 @@ IssueIntent classifyIssue(String heard) {
   };
   if (matches.length > 1) return IssueIntent.unknown; // Two different problems heard: do not guess.
   if (matches.length == 1) return matches.first;
-  if (_has(n, ['khong co gi', 'khong sao', 'binh thuong', 'on', 'van on', 'khong', 'khong co'])) return IssueIntent.none;
+  if (_has(n, ['khong co gi', 'khong sao', 'binh thuong', 'van on', 'on roi', 'on a', 'khong co van de'])) {
+    return IssueIntent.none;
+  }
+  // A bare "không" / "ổn" counts only as the whole answer: "không ăn được" is not "nothing wrong".
+  if (['khong', 'khong a', 'khong con', 'on'].contains(n.trim())) return IssueIntent.none;
   return IssueIntent.unknown;
 }

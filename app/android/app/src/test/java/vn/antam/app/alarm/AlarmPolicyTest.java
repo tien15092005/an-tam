@@ -50,4 +50,11 @@ public class AlarmPolicyTest {
         assertEquals(6, AlarmPolicy.raisedVolume(7));
         assertTrue(AlarmPolicy.volumeTooLow(0, 0));
     }
+
+    @Test
+    public void missedAlarmsAreReArmedSecondsAwayNotStartedFromTheBroadcast() {
+        long now = 7_000_000_000L;
+        assertEquals(now + 5_000, AlarmPolicy.catchUpAt(now, 0));
+        assertEquals(now + 6_000, AlarmPolicy.catchUpAt(now, 1));
+    }
 }

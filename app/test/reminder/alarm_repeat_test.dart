@@ -107,4 +107,11 @@ void main() {
     });
     expect(oldBuild.alarmsReady, isTrue);
   });
+
+  test('a dose just before midnight, marked just after, still cancels its repeats', () {
+    final late = ElderSchedule(callName: '', version: 1, meds: [med(5, 'Losartan', ['23:55'])]);
+    final dose = DateTime(2026, 11, 9, 23, 55);
+    final marked = late.copyWith(logs: {doseKey(5, dose): 'TAKEN'});
+    expect(answeredAlarmIds(marked, DateTime(2026, 11, 10, 0, 5)), [alarmIdForMinute(dose)]);
+  });
 }

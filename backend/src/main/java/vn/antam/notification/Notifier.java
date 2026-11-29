@@ -30,7 +30,9 @@ public class Notifier {
         /** The elder pressed "TÔI ĐI TẬP ĐÂY". */
         EXERCISE_REPORT,
         /** The schedule changed: the elder's phone downloads it again. Data only. */
-        SCHEDULE_CHANGED
+        SCHEDULE_CHANGED,
+        /** Something happened to the account itself (a password reset code was made, the password changed). */
+        ACCOUNT
     }
 
     private final JdbcTemplate jdbc;
