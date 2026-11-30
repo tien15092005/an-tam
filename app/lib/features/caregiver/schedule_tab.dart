@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/theme/app_surfaces.dart';
 import '../../core/theme/section_label.dart';
 import '../../core/theme/tokens.dart';
 import '../care/care_api.dart';
@@ -200,42 +201,72 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: owner && elder != null
-          ? FloatingActionButton.extended(
-              key: const Key('addAny'),
-              onPressed: () => _add(elderName),
-              icon: const Icon(Icons.add),
-              label: const Text('Thêm'),
+          ? Padding(
+              padding: const EdgeInsets.only(bottom: 76),
+              child: FloatingActionButton.extended(
+                key: const Key('addAny'),
+                onPressed: () => _add(elderName),
+                icon: const Icon(Icons.add),
+                label: const Text('Thêm'),
+              ),
             )
           : null,
       body: RefreshIndicator(
         onRefresh: () async => _reload(),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, 96),
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.md,
+            AppSpacing.md,
+            168 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
-            Text(elder == null ? 'Thuốc' : 'Thuốc của $elderName', style: text.headlineSmall?.copyWith(fontSize: 24)),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    elder == null ? 'Thuốc' : 'Thuốc của $elderName',
+                    style: text.headlineSmall?.copyWith(fontSize: 24),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (elder != null) ...[
+                  const SizedBox(width: AppSpacing.sm),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 38),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      shape: const StadiumBorder(),
+                      backgroundColor: AppColors.surface,
+                      foregroundColor: AppColors.primaryText,
+                      side: BorderSide(color: AppColors.hairline),
+                      textStyle: text.labelMedium?.copyWith(fontSize: 12.5, fontWeight: FontWeight.w600),
+                    ),
+                    onPressed: () => _openMonth(elder, elderName),
+                    icon: const Icon(Icons.calendar_month_outlined, size: 16),
+                    label: const Text('Xem cả tháng'),
+                  ),
+                ],
+              ],
+            ),
             if (elders.length > 1) ...[
               const SizedBox(height: AppSpacing.sm),
-              Wrap(
-                spacing: AppSpacing.sm,
-                children: [
-                  for (final e in elders)
-                    ChoiceChip(
-                      label: Text(e.displayName),
-                      selected: e.userId == widget.elderUserId,
-                      onSelected: (_) => widget.onElderChanged(e.userId),
-                    ),
-                ],
+              ElderPillSwitcher(
+                elders: elders,
+                selectedId: widget.elderUserId,
+                onChanged: widget.onElderChanged,
               ),
             ],
             const SizedBox(height: AppSpacing.md),
             if (elder == null)
-              const Text('Chưa có hồ sơ bố mẹ. Vào tab "Gia đình" để thêm.')
+              const SoftCard(
+                padding: EdgeInsets.all(AppSpacing.md),
+                child: Text('Chưa có hồ sơ bố mẹ. Vào tab "Gia đình" để thêm.'),
+              )
             else ...[
               _WeekStrip(elder: elder, onTap: (d) => _openDay(d, elderName)),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(onPressed: () => _openMonth(elder, elderName), child: const Text('Xem cả tháng')),
-              ),
+              const SizedBox(height: AppSpacing.lg),
               if (!owner)
                 Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -259,33 +290,44 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
                         : Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              const SizedBox(height: AppSpacing.sm),
+                              const SizedBox(height: AppSpacing.md),
                               const SectionLabel('Tập thể dục'),
-                              Card(
+                              SoftCard(
+                                padding: const EdgeInsets.symmetric(vertical: 4),
                                 child: Column(
                                   children: [
-                                    for (final e in list)
+                                    for (var i = 0; i < list.length; i++) ...[
+                                      if (i > 0)
+                                        Divider(
+                                          height: 1,
+                                          thickness: 1,
+                                          color: AppColors.hairline,
+                                          indent: 72,
+                                          endIndent: AppSpacing.md,
+                                        ),
                                       ListTile(
+                                        contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 4),
                                         leading: Container(
-                                          width: 40,
-                                          height: 40,
+                                          width: 48,
+                                          height: 48,
                                           decoration: BoxDecoration(
                                             color: AppColors.okSoft,
-                                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                                            borderRadius: BorderRadius.circular(14),
                                           ),
                                           child: Icon(Icons.directions_walk, color: AppColors.ok),
                                         ),
-                                        title: Text(e.title),
+                                        title: Text(list[i].title, style: text.titleSmall),
                                         subtitle: Text(
                                           [
-                                            e.time,
-                                            weekdaysLabel(e.daysOfWeek),
-                                            if (e.durationMin != null) '${e.durationMin} phút',
+                                            list[i].time,
+                                            weekdaysLabel(list[i].daysOfWeek),
+                                            if (list[i].durationMin != null) '${list[i].durationMin} phút',
                                           ].join(' · '),
                                         ),
                                         trailing: owner
                                             ? PopupMenuButton<String>(
-                                                onSelected: (v) => v == 'edit' ? _editExercise(existing: e) : _deleteExercise(e),
+                                                onSelected: (v) =>
+                                                    v == 'edit' ? _editExercise(existing: list[i]) : _deleteExercise(list[i]),
                                                 itemBuilder: (_) => const [
                                                   PopupMenuItem(value: 'edit', child: Text('Sửa')),
                                                   PopupMenuItem(value: 'delete', child: Text('Xóa')),
@@ -293,6 +335,7 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
                                               )
                                             : null,
                                       ),
+                                    ],
                                   ],
                                 ),
                               ),

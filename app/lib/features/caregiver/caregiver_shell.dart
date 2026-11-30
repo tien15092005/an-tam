@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/config/server_config.dart';
 import '../../core/network/api_client.dart';
+import '../../core/theme/app_surfaces.dart';
+import '../../core/theme/section_label.dart';
 import '../../core/theme/tokens.dart';
 import '../auth/password_screen.dart';
 import '../auth/session.dart';
@@ -61,55 +63,58 @@ class _CaregiverShellState extends ConsumerState<CaregiverShell> {
     final elder = elders.any((e) => e.userId == _elder) ? _elder : (elders.isEmpty ? null : elders.first.userId);
 
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: detail.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.cloud_off, size: 40, color: AppColors.muted),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(describeNetworkError(e), textAlign: TextAlign.center),
-                  const SizedBox(height: AppSpacing.sm),
-                  TextButton(onPressed: () => ref.invalidate(groupDetailProvider(widget.groupId)), child: const Text('Thử lại')),
-                  TextButton(onPressed: () => context.push('/connection'), child: const Text('Kiểm tra địa chỉ máy chủ')),
+      body: AmbientScaffoldBg(
+        child: Stack(
+          children: [
+            SafeArea(
+              bottom: false,
+              child: detail.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (e, _) => Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.cloud_off, size: 40, color: AppColors.muted),
+                        const SizedBox(height: AppSpacing.sm),
+                        Text(describeNetworkError(e), textAlign: TextAlign.center),
+                        const SizedBox(height: AppSpacing.sm),
+                        TextButton(onPressed: () => ref.invalidate(groupDetailProvider(widget.groupId)), child: const Text('Thử lại')),
+                        TextButton(onPressed: () => context.push('/connection'), child: const Text('Kiểm tra địa chỉ máy chủ')),
+                      ],
+                    ),
+                  ),
+                ),
+                data: (g) => IndexedStack(
+                  index: _tab,
+                  children: [
+                    TodayTab(
+                      group: g,
+                      elderUserId: elder,
+                      onElderChanged: (id) => setState(() => _elder = id),
+                      onOpenProfile: () => setState(() => _tab = 2),
+                    ),
+                    ScheduleTab(group: g, elderUserId: elder, onElderChanged: (id) => setState(() => _elder = id)),
+                    FamilyTab(group: g),
+                  ],
+                ),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: FloatingGlassDock(
+                selectedIndex: _tab,
+                onSelected: (i) => setState(() => _tab = i),
+                items: [
+                  DockItem(label: 'Hôm nay', icon: Icons.calendar_today_rounded, badge: alerts),
+                  const DockItem(label: 'Thuốc', icon: Icons.medication_outlined),
+                  const DockItem(label: 'Gia đình', icon: Icons.people_outline_rounded),
                 ],
               ),
             ),
-          ),
-          data: (g) => IndexedStack(
-            index: _tab,
-            children: [
-              TodayTab(group: g, elderUserId: elder, onElderChanged: (id) => setState(() => _elder = id)),
-              ScheduleTab(group: g, elderUserId: elder, onElderChanged: (id) => setState(() => _elder = id)),
-              FamilyTab(group: g),
-            ],
-          ),
-        ),
-      ),
-      bottomNavigationBar: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: AppColors.line)),
-        ),
-        child: NavigationBar(
-          selectedIndex: _tab,
-          onDestinationSelected: (i) => setState(() => _tab = i),
-          destinations: [
-            NavigationDestination(
-              icon: Badge(isLabelVisible: alerts > 0, label: Text('$alerts'), child: const Icon(Icons.home_outlined)),
-              selectedIcon: Badge(isLabelVisible: alerts > 0, label: Text('$alerts'), child: const Icon(Icons.home)),
-              label: 'Hôm nay',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.medication_outlined),
-              selectedIcon: Icon(Icons.medication),
-              label: 'Thuốc',
-            ),
-            const NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'Gia đình'),
           ],
         ),
       ),
@@ -141,16 +146,90 @@ class FamilyTab extends ConsumerWidget {
     final me = ref.watch(meProvider).value;
     final text = Theme.of(context).textTheme;
     final others = (me?.groups.length ?? 1) > 1;
+    final events = (ref.watch(accountEventsProvider).value ?? const [])
+        .where((e) => DateTime.now().difference(e.at) < const Duration(days: 7))
+        .toList();
+
+    final settingsTiles = <Widget>[
+      if (others)
+        ListTile(
+          title: const Text('Gia đình khác'),
+          trailing: Icon(Icons.chevron_right, color: AppColors.muted),
+          onTap: () => context.push('/groups'),
+        ),
+      ListTile(
+        title: const Text('Đổi mật khẩu'),
+        trailing: Icon(Icons.chevron_right, color: AppColors.muted),
+        onTap: () =>
+            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PasswordScreen(reset: false))),
+      ),
+      ListTile(
+        title: const Text('Địa chỉ máy chủ'),
+        trailing: Icon(Icons.chevron_right, color: AppColors.muted),
+        onTap: () => context.push('/connection'),
+      ),
+      ListTile(
+        title: const Text('Đăng xuất'),
+        onTap: () async {
+          if (await confirm(
+            context,
+            title: 'Đăng xuất?',
+            message: 'Bạn sẽ thôi nhận báo cáo trên máy này.',
+            action: 'Đăng xuất',
+          )) {
+            await ref.read(sessionProvider.notifier).logout();
+          }
+        },
+      ),
+    ];
+
     return ListView(
-      padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.xl),
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.md,
+        104 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         Text('Gia đình', style: text.headlineSmall?.copyWith(fontSize: 24)),
-        if (me != null) Text('Bạn đăng nhập là ${me.displayName}', style: text.bodyMedium),
-        const SizedBox(height: AppSpacing.lg),
-        for (final e in (ref.watch(accountEventsProvider).value ?? const [])
-            .where((e) => DateTime.now().difference(e.at) < const Duration(days: 7)))
-          Card(
-            color: AppColors.dangerSoft,
+        const SizedBox(height: AppSpacing.md),
+        if (me != null) ...[
+          SoftCard(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Row(
+              children: [
+                InitialAvatar(me.displayName, size: 48, userProfile: true),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        me.displayName,
+                        style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        group.name,
+                        style: text.bodySmall?.copyWith(color: AppColors.muted),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+        ],
+        for (final e in events)
+          SoftCard(
+            margin: const EdgeInsets.only(bottom: AppSpacing.md),
+            gradient: AppColors.dangerCardGradient,
+            borderColor: AppColors.danger.withValues(alpha: 0.25),
             child: ListTile(
               leading: Icon(Icons.key, color: AppColors.danger),
               title: Text(e.action == 'PASSWORD_RESET'
@@ -164,39 +243,14 @@ class FamilyTab extends ConsumerWidget {
           ),
         GroupMembersView(group: group, embedded: true),
         const SizedBox(height: AppSpacing.lg),
-        Card(
+        SoftCard(
+          padding: const EdgeInsets.symmetric(vertical: 4),
           child: Column(
             children: [
-              if (others)
-                ListTile(
-                  title: const Text('Gia đình khác'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push('/groups'),
-                ),
-              ListTile(
-                title: const Text('Đổi mật khẩu'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () =>
-                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PasswordScreen(reset: false))),
-              ),
-              ListTile(
-                title: const Text('Địa chỉ máy chủ'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => context.push('/connection'),
-              ),
-              ListTile(
-                title: const Text('Đăng xuất'),
-                onTap: () async {
-                  if (await confirm(
-                    context,
-                    title: 'Đăng xuất?',
-                    message: 'Bạn sẽ thôi nhận báo cáo trên máy này.',
-                    action: 'Đăng xuất',
-                  )) {
-                    await ref.read(sessionProvider.notifier).logout();
-                  }
-                },
-              ),
+              for (var i = 0; i < settingsTiles.length; i++) ...[
+                if (i > 0) Divider(height: 1, thickness: 1, color: AppColors.hairline, indent: AppSpacing.md, endIndent: AppSpacing.md),
+                settingsTiles[i],
+              ],
             ],
           ),
         ),

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/theme/app_surfaces.dart';
 import '../../core/theme/section_label.dart';
 import '../../core/theme/tokens.dart';
 import '../care/care_api.dart';
@@ -18,11 +19,18 @@ part 'today_parts.dart';
 /// "Hôm nay" (plan §10), super-minimal: one sentence on how the day goes, then only what needs you,
 /// then the day as short rows. Refreshes itself every 30 seconds while open.
 class TodayTab extends ConsumerStatefulWidget {
-  const TodayTab({super.key, required this.group, required this.elderUserId, required this.onElderChanged});
+  const TodayTab({
+    super.key,
+    required this.group,
+    required this.elderUserId,
+    required this.onElderChanged,
+    this.onOpenProfile,
+  });
 
   final GroupDetail group;
   final int? elderUserId;
   final ValueChanged<int> onElderChanged;
+  final VoidCallback? onOpenProfile;
 
   @override
   ConsumerState<TodayTab> createState() => _TodayTabState();
@@ -95,9 +103,17 @@ class _TodayTabState extends ConsumerState<TodayTab> with WidgetsBindingObserver
     );
   }
 
+  static String _firstName(String? name) {
+    final trimmed = name?.trim() ?? '';
+    if (trimmed.isEmpty) return 'bạn';
+    final words = trimmed.split(RegExp(r'\s+'));
+    return words.last;
+  }
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final me = ref.watch(meProvider).value;
     final elders = widget.group.members.where((m) => m.role == GroupRole.elder).toList();
     final day = _day;
     final view = day == null ? null : ref.watch(dayViewProvider(day));
@@ -115,32 +131,102 @@ class _TodayTabState extends ConsumerState<TodayTab> with WidgetsBindingObserver
         }
       },
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.xl),
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.md,
+          104 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           Row(
             children: [
-              Expanded(child: Text('Hôm nay', style: text.headlineSmall?.copyWith(fontSize: 24))),
-              if (v?.phone != null)
-                IconButton.filledTonal(
-                  tooltip: 'Gọi ${v!.callName}',
-                  style: IconButton.styleFrom(backgroundColor: AppColors.primarySoft, foregroundColor: AppColors.primary),
-                  onPressed: () => callNumber(v.phone!),
-                  icon: const Icon(Icons.call),
+              Expanded(
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    onTap: widget.onOpenProfile,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
+                      child: Row(
+                        children: [
+                          InitialAvatar(
+                            me?.displayName ?? widget.group.name,
+                            size: 40,
+                            userProfile: true,
+                            showOnlineDot: true,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Chào ${_firstName(me?.displayName)}',
+                                  style: text.titleSmall?.copyWith(fontSize: 15.5, fontWeight: FontWeight.w700, height: 1.2),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 1),
+                                Text(
+                                  widget.group.name,
+                                  style: text.bodySmall?.copyWith(fontSize: 11.5, color: AppColors.muted, height: 1.2),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
+              ),
+              if (elders.length == 2) ...[
+                const SizedBox(width: 8),
+                _ElderPillSwitcher(
+                  elders: elders,
+                  selectedId: widget.elderUserId,
+                  onChanged: widget.onElderChanged,
+                  compact: true,
+                ),
+              ],
+              if (v?.phone != null) ...[
+                const SizedBox(width: 8),
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.hairline),
+                    boxShadow: AppShadows.card,
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    shape: const CircleBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: IconButton(
+                      tooltip: 'Gọi ${v!.callName}',
+                      padding: EdgeInsets.zero,
+                      color: AppColors.primary,
+                      onPressed: () => callNumber(v.phone!),
+                      icon: const Icon(Icons.call_rounded, size: 20),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
-          if (elders.length > 1) ...[
+          if (elders.length > 2) ...[
             const SizedBox(height: AppSpacing.sm),
-            Wrap(
-              spacing: AppSpacing.sm,
-              children: [
-                for (final e in elders)
-                  ChoiceChip(
-                    label: Text(e.displayName),
-                    selected: e.userId == widget.elderUserId,
-                    onSelected: (_) => widget.onElderChanged(e.userId),
-                  ),
-              ],
+            _ElderPillSwitcher(
+              elders: elders,
+              selectedId: widget.elderUserId,
+              onChanged: widget.onElderChanged,
+              compact: false,
             ),
           ],
           const SizedBox(height: AppSpacing.md),
@@ -167,7 +253,8 @@ class _TodayTabState extends ConsumerState<TodayTab> with WidgetsBindingObserver
             if (v.slots.isEmpty && v.exercises.isEmpty)
               const _Message(icon: Icons.event_available, text: 'Hôm nay không có lịch uống thuốc.')
             else
-              Card(
+              SoftCard(
+                padding: const EdgeInsets.all(8),
                 child: Column(
                   children: [
                     for (final e in v.byTime.entries)
@@ -177,11 +264,14 @@ class _TodayTabState extends ConsumerState<TodayTab> with WidgetsBindingObserver
                 ),
               ),
             const SizedBox(height: AppSpacing.sm),
-            Text(
-              v.missedLast7Days == 0
-                  ? '7 ngày qua không có liều nào bị bỏ lỡ.'
-                  : '7 ngày qua có ${v.missedLast7Days} liều chưa được xác nhận.',
-              style: text.bodySmall?.copyWith(color: v.missedLast7Days == 0 ? AppColors.muted : AppColors.danger),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+              child: Text(
+                v.missedLast7Days == 0
+                    ? '7 ngày qua không có liều nào bị bỏ lỡ.'
+                    : '7 ngày qua có ${v.missedLast7Days} liều chưa được xác nhận.',
+                style: text.bodySmall?.copyWith(color: v.missedLast7Days == 0 ? AppColors.muted : AppColors.danger),
+              ),
             ),
           ],
         ],

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme/app_surfaces.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../domain/voice_intent.dart';
@@ -275,169 +276,262 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen> {
       child: Builder(
         builder: (context) {
           final text = Theme.of(context).textTheme;
-          final onBand = text.bodyLarge?.copyWith(color: AppColors.onAccent);
+          const primaryFill = Color(0xFF22C58B);
+          const primaryInk = Color(0xFF05281C);
+          final secondaryStyle = OutlinedButton.styleFrom(
+            backgroundColor: Colors.white.withValues(alpha: 0.12),
+            foregroundColor: Colors.white,
+            disabledForegroundColor: Colors.white.withValues(alpha: 0.45),
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 1.25),
+            minimumSize: const Size(0, 72),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            textStyle: text.titleMedium?.copyWith(fontSize: 19.5, fontWeight: FontWeight.w600, height: 1.2),
+          );
+          final pagerButtonStyle = IconButton.styleFrom(
+            backgroundColor: Colors.white.withValues(alpha: 0.14),
+            foregroundColor: Colors.white,
+            disabledBackgroundColor: Colors.white.withValues(alpha: 0.06),
+            disabledForegroundColor: Colors.white.withValues(alpha: 0.3),
+            fixedSize: const Size(52, 52),
+          );
           return PopScope(
             canPop: false, // Back does not end the alarm; only an answer or a snooze does.
             child: Scaffold(
-              backgroundColor: AppColors.surface,
-              body: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    color: AppColors.primary,
-                    padding: EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      MediaQuery.paddingOf(context).top + AppSpacing.md,
-                      AppSpacing.lg,
-                      AppSpacing.md,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(Icons.volume_up, color: AppColors.onAccent, size: 24),
-                            const SizedBox(width: AppSpacing.sm),
-                            Text(_attempt > 1 ? 'Nhắc lại lần $_attempt' : 'Đang đọc to...', style: onBand),
-                          ],
+              backgroundColor: const Color(0xFF072B29),
+              body: DecoratedBox(
+                decoration: const BoxDecoration(gradient: AppColors.alarmSanctuary),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    const IgnorePointer(
+                      child: CustomPaint(
+                        painter: BotanicalArcsPainter(
+                          centerAlignment: Alignment(0, -0.15),
+                          color: Color(0x28A7F3D0),
+                          fillInner: true,
                         ),
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            '${name.isEmpty ? '' : '$name ơi, '}${onlyExercise ? 'đến giờ tập thể dục' : 'đến giờ uống thuốc'}',
-                            style: text.headlineSmall?.copyWith(color: AppColors.onAccent, height: 1.15),
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SafeArea(
+                          bottom: false,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.sm),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                                    border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(Icons.volume_up_rounded, color: Color(0xFFA7F3D0), size: 22),
+                                      const SizedBox(width: AppSpacing.sm),
+                                      Text(
+                                        _attempt > 1 ? 'Nhắc lại lần $_attempt' : 'Đang đọc to...',
+                                        style: text.bodyLarge?.copyWith(
+                                          color: Colors.white.withValues(alpha: 0.94),
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.w600,
+                                          height: 1.2,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.sm + 4),
+                                Semantics(
+                                  header: true,
+                                  child: Text(
+                                    '${name.isEmpty ? '' : '$name ơi, '}${onlyExercise ? 'đến giờ tập thể dục' : 'đến giờ uống thuốc'}',
+                                    textAlign: TextAlign.center,
+                                    style: text.headlineSmall?.copyWith(
+                                      color: Colors.white,
+                                      fontSize: 26,
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.2,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, 0),
+                            child: Column(
+                              children: [
+                                Expanded(
+                                  child: cards.isEmpty
+                                      ? Center(
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.xl),
+                                            decoration: BoxDecoration(
+                                              color: Colors.white.withValues(alpha: 0.97),
+                                              borderRadius: BorderRadius.circular(30),
+                                            ),
+                                            child: Text(
+                                              'Uống thuốc theo lịch con dặn.',
+                                              textAlign: TextAlign.center,
+                                              style: text.titleMedium?.copyWith(
+                                                color: const Color(0xFF171513),
+                                                fontSize: 22,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        )
+                                      : PageView(
+                                          controller: _pages,
+                                          onPageChanged: (i) => setState(() => _page = i),
+                                          children: cards,
+                                        ),
+                                ),
+                                if (cards.length > 1)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: AppSpacing.sm + 2),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        IconButton(
+                                          tooltip: 'Thuốc trước',
+                                          style: pagerButtonStyle,
+                                          iconSize: 32,
+                                          onPressed: _page == 0
+                                              ? null
+                                              : () => _pages.previousPage(
+                                                  duration: const Duration(milliseconds: 250),
+                                                  curve: Curves.easeOut,
+                                                ),
+                                          icon: const Icon(Icons.chevron_left_rounded),
+                                        ),
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                                          child: Text(
+                                            '${_page + 1} trong ${cards.length}',
+                                            style: text.bodyLarge?.copyWith(
+                                              color: Colors.white.withValues(alpha: 0.92),
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                        IconButton(
+                                          tooltip: 'Thuốc tiếp theo',
+                                          style: pagerButtonStyle,
+                                          iconSize: 32,
+                                          onPressed: _page >= cards.length - 1
+                                              ? null
+                                              : () => _pages.nextPage(
+                                                  duration: const Duration(milliseconds: 250),
+                                                  curve: Curves.easeOut,
+                                                ),
+                                          icon: const Icon(Icons.chevron_right_rounded),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        SafeArea(
+                          top: false,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.md),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (onlyExercise)
+                                  FilledButton.icon(
+                                    key: const Key('goExercise'),
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: primaryFill,
+                                      foregroundColor: primaryInk,
+                                      minimumSize: const Size.fromHeight(92),
+                                      textStyle: text.headlineSmall?.copyWith(
+                                        fontSize: 26,
+                                        fontWeight: FontWeight.w800,
+                                        color: primaryInk,
+                                      ),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                                    ),
+                                    onPressed: _busy ? null : _goExercise,
+                                    icon: const Icon(Icons.directions_walk_rounded, size: 36),
+                                    label: const Text('TÔI ĐI TẬP ĐÂY'),
+                                  )
+                                else ...[
+                                  FilledButton.icon(
+                                    key: const Key('confirmTaken'),
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: primaryFill,
+                                      foregroundColor: primaryInk,
+                                      minimumSize: const Size.fromHeight(92),
+                                      textStyle: text.headlineSmall?.copyWith(
+                                        fontSize: 26,
+                                        fontWeight: FontWeight.w800,
+                                        color: primaryInk,
+                                      ),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                                    ),
+                                    onPressed: _busy ? null : () => _answer(taken: true),
+                                    icon: const Icon(Icons.check_rounded, size: 36),
+                                    label: Text(cards.length > 1 ? 'ĐÃ UỐNG HẾT' : 'ĐÃ UỐNG RỒI'),
+                                  ),
+                                  const SizedBox(height: AppSpacing.sm + 2),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: OutlinedButton(
+                                          key: const Key('notTaken'),
+                                          style: secondaryStyle,
+                                          onPressed: _busy ? null : () => _answer(taken: false),
+                                          child: const Text('Chưa uống được', textAlign: TextAlign.center),
+                                        ),
+                                      ),
+                                      if (!lastRing) ...[
+                                        const SizedBox(width: AppSpacing.sm + 2),
+                                        Expanded(
+                                          child: OutlinedButton(
+                                            key: const Key('snooze'),
+                                            style: secondaryStyle,
+                                            onPressed: _busy ? null : _snooze,
+                                            child: const Text('Nhắc lại sau 10 phút', textAlign: TextAlign.center),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ],
+                                if (lastRing)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: AppSpacing.sm),
+                                    child: Text(
+                                      'Đây là lần nhắc cuối. Chưa trả lời thì các con sẽ được báo.',
+                                      textAlign: TextAlign.center,
+                                      style: text.bodyMedium?.copyWith(color: Colors.white.withValues(alpha: 0.85)),
+                                    ),
+                                  ),
+                                const SizedBox(height: AppSpacing.sm + 2),
+                                Center(
+                                  child: VoiceButton(onHeard: _onVoice, foreground: const Color(0xFFA7F3D0)),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ],
                     ),
-                  ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, 0),
-                      child: Column(
-                        children: [
-                          Expanded(
-                            child: cards.isEmpty
-                                ? Center(
-                                    child: Text(
-                                      'Uống thuốc theo lịch con dặn.',
-                                      textAlign: TextAlign.center,
-                                      style: text.titleMedium,
-                                    ),
-                                  )
-                                : PageView(controller: _pages, onPageChanged: (i) => setState(() => _page = i), children: cards),
-                          ),
-                          if (cards.length > 1)
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                IconButton(
-                                  tooltip: 'Thuốc trước',
-                                  iconSize: 40,
-                                  onPressed: _page == 0
-                                      ? null
-                                      : () => _pages.previousPage(
-                                          duration: const Duration(milliseconds: 250),
-                                          curve: Curves.easeOut,
-                                        ),
-                                  icon: const Icon(Icons.chevron_left),
-                                ),
-                                Text(
-                                  '${_page + 1} trong ${cards.length}',
-                                  style: text.bodyLarge?.copyWith(color: AppColors.muted),
-                                ),
-                                IconButton(
-                                  tooltip: 'Thuốc tiếp theo',
-                                  iconSize: 40,
-                                  onPressed: _page >= cards.length - 1
-                                      ? null
-                                      : () => _pages.nextPage(duration: const Duration(milliseconds: 250), curve: Curves.easeOut),
-                                  icon: const Icon(Icons.chevron_right),
-                                ),
-                              ],
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.md),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (onlyExercise)
-                            FilledButton.icon(
-                              key: const Key('goExercise'),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: AppColors.ok,
-                                foregroundColor: AppColors.onAccent,
-                                minimumSize: const Size.fromHeight(100),
-                                textStyle: text.headlineSmall?.copyWith(fontSize: 28),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-                              ),
-                              onPressed: _busy ? null : _goExercise,
-                              icon: const Icon(Icons.directions_walk, size: 40),
-                              label: const Text('TÔI ĐI TẬP ĐÂY'),
-                            )
-                          else ...[
-                            FilledButton.icon(
-                              key: const Key('confirmTaken'),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: AppColors.ok,
-                                foregroundColor: AppColors.onAccent,
-                                minimumSize: const Size.fromHeight(100),
-                                textStyle: text.headlineSmall?.copyWith(fontSize: 28),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-                              ),
-                              onPressed: _busy ? null : () => _answer(taken: true),
-                              icon: const Icon(Icons.check, size: 40),
-                              label: Text(cards.length > 1 ? 'ĐÃ UỐNG HẾT' : 'ĐÃ UỐNG RỒI'),
-                            ),
-                            const SizedBox(height: AppSpacing.sm),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: OutlinedButton(
-                                    key: const Key('notTaken'),
-                                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(76)),
-                                    onPressed: _busy ? null : () => _answer(taken: false),
-                                    child: const Text('Chưa uống được', textAlign: TextAlign.center),
-                                  ),
-                                ),
-                                if (!lastRing) ...[
-                                  const SizedBox(width: AppSpacing.sm),
-                                  Expanded(
-                                    child: OutlinedButton(
-                                      key: const Key('snooze'),
-                                      style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(76)),
-                                      onPressed: _busy ? null : _snooze,
-                                      child: const Text('Nhắc lại sau 10 phút', textAlign: TextAlign.center),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ],
-                          if (lastRing)
-                            Padding(
-                              padding: const EdgeInsets.only(top: AppSpacing.sm),
-                              child: Text(
-                                'Đây là lần nhắc cuối. Chưa trả lời thì các con sẽ được báo.',
-                                textAlign: TextAlign.center,
-                                style: text.bodyMedium,
-                              ),
-                            ),
-                          const SizedBox(height: AppSpacing.sm),
-                          Center(
-                            child: VoiceButton(onHeard: _onVoice, foreground: AppColors.primary),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           );

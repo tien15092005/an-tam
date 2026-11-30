@@ -1,15 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 
-/// One set of colours. [AppColors] serves the light or dark one, following the phone's setting.
+/// One set of colours ("An Nhiên" — warm porcelain + botanical emerald).
+/// [AppColors] serves the light or dark one, following the phone's setting.
 class Palette {
   const Palette({
     required this.background,
     required this.surface,
+    required this.surfaceTint,
     required this.ink,
+    required this.inkSub,
     required this.muted,
     required this.line,
+    required this.hairline,
     required this.primary,
+    required this.primaryMid,
+    required this.primaryDeep,
     required this.primarySoft,
+    required this.primaryText,
     required this.onAccent,
     required this.ok,
     required this.okSoft,
@@ -17,50 +24,71 @@ class Palette {
     required this.warnSoft,
     required this.danger,
     required this.dangerSoft,
+    required this.avatarTop,
+    required this.avatarBottom,
+    required this.avatarInk,
   });
 
-  final Color background, surface, ink, muted, line;
-  final Color primary, primarySoft;
+  final Color background, surface, surfaceTint, ink, inkSub, muted, line, hairline;
+  final Color primary, primaryMid, primaryDeep, primarySoft, primaryText;
 
   /// Text and icons on a filled primary / ok / danger button.
   final Color onAccent;
   final Color ok, okSoft, warn, warnSoft, danger, dangerSoft;
+  final Color avatarTop, avatarBottom, avatarInk;
 
-  /// Calm blue for trust, green for "done", amber for "needs a look", red only for real problems.
-  /// Text colours keep at least 4.5:1 contrast on [background] and [surface] (7:1 for [ink]).
+  /// Warm porcelain & botanical emerald for high readability on HD+ PLS LCD (Galaxy A05).
   static const light = Palette(
-    background: Color(0xFFF4F6F5),
+    background: Color(0xFFF6F3EC),
     surface: Color(0xFFFFFFFF),
-    ink: Color(0xFF15211D),
-    muted: Color(0xFF5A6762),
-    line: Color(0xFFDCE3E0),
-    primary: Color(0xFF1D5C7A),
-    primarySoft: Color(0xFFE3EEF3),
+    surfaceTint: Color(0xFFEFEAE0),
+    ink: Color(0xFF171513),
+    inkSub: Color(0xFF57524C),
+    muted: Color(0xFF6B655D),
+    line: Color(0xFFE5DFD5),
+    hairline: Color(0x12171513),
+    primary: Color(0xFF0C6B62),
+    primaryMid: Color(0xFF0A544E),
+    primaryDeep: Color(0xFF073D39),
+    primarySoft: Color(0xFFE3F4F1),
+    primaryText: Color(0xFF0A564F),
     onAccent: Color(0xFFFFFFFF),
-    ok: Color(0xFF1E7148),
-    okSoft: Color(0xFFE2F2E8),
-    warn: Color(0xFF8A5300),
-    warnSoft: Color(0xFFFBF0DC),
-    danger: Color(0xFFB3261E),
-    dangerSoft: Color(0xFFFBE7E5),
+    ok: Color(0xFF147A3A),
+    okSoft: Color(0xFFE7F6EC),
+    warn: Color(0xFFB45309),
+    warnSoft: Color(0xFFFDF4E3),
+    danger: Color(0xFFC82828),
+    dangerSoft: Color(0xFFFEF1F1),
+    avatarTop: Color(0xFF27231E),
+    avatarBottom: Color(0xFF443B31),
+    avatarInk: Color(0xFFFAF6F0),
   );
 
-  /// Dark: accents get lighter so they stay readable; filled buttons carry dark text.
+  /// Warm deep charcoal & luminous mint-emerald for low-glare night reading.
   static const dark = Palette(
-    background: Color(0xFF0E1412),
-    surface: Color(0xFF18211E),
-    ink: Color(0xFFE6ECE9),
-    muted: Color(0xFFA2AFAA),
-    line: Color(0xFF2E3A36),
-    primary: Color(0xFF8CC8E4),
-    primarySoft: Color(0xFF1B3240),
-    onAccent: Color(0xFF0B1512),
-    ok: Color(0xFF7DD3A0),
-    okSoft: Color(0xFF163225),
-    warn: Color(0xFFF0B866),
-    warnSoft: Color(0xFF3A2C12),
-    danger: Color(0xFFFF8A80),
-    dangerSoft: Color(0xFF3D1A18),
+    background: Color(0xFF0E1312),
+    surface: Color(0xFF171E1C),
+    surfaceTint: Color(0xFF212A27),
+    ink: Color(0xFFF4F1EC),
+    inkSub: Color(0xFFC4BEB4),
+    muted: Color(0xFF938E85),
+    line: Color(0xFF2A3431),
+    hairline: Color(0x14FFFFFF),
+    primary: Color(0xFF2DD4BF),
+    primaryMid: Color(0xFF0D4B46),
+    primaryDeep: Color(0xFF093532),
+    primarySoft: Color(0xFF16322F),
+    primaryText: Color(0xFF5EEAD4),
+    onAccent: Color(0xFF092421),
+    ok: Color(0xFF34D399),
+    okSoft: Color(0xFF143227),
+    warn: Color(0xFFFBBF24),
+    warnSoft: Color(0xFF332812),
+    danger: Color(0xFFF87171),
+    dangerSoft: Color(0xFF381C1D),
+    avatarTop: Color(0xFF2D3835),
+    avatarBottom: Color(0xFF1D2623),
+    avatarInk: Color(0xFFF0ECE4),
   );
 }
 
@@ -71,14 +99,20 @@ abstract final class AppColors {
 
   static Color get background => _p.background;
   static Color get surface => _p.surface;
+  static Color get surfaceTint => _p.surfaceTint;
   static Color get ink => _p.ink;
+  static Color get inkSub => _p.inkSub;
   static Color get muted => _p.muted;
   static Color get line => _p.line;
+  static Color get hairline => _p.hairline;
   static Color get primary => _p.primary;
+  static Color get primaryMid => _p.primaryMid;
+  static Color get primaryDeep => _p.primaryDeep;
   static Color get primarySoft => _p.primarySoft;
+  static Color get primaryText => _p.primaryText;
   static Color get onAccent => _p.onAccent;
 
-  /// "navy" was the old secondary colour; the new design uses the one blue for both.
+  /// Legacy alias kept so existing references compile cleanly.
   static Color get navy => _p.primary;
   static Color get navySoft => _p.primarySoft;
   static Color get ok => _p.ok;
@@ -87,6 +121,55 @@ abstract final class AppColors {
   static Color get warnSoft => _p.warnSoft;
   static Color get danger => _p.danger;
   static Color get dangerSoft => _p.dangerSoft;
+  static Color get avatarTop => _p.avatarTop;
+  static Color get avatarBottom => _p.avatarBottom;
+  static Color get avatarInk => _p.avatarInk;
+
+  /// Rich hero gradient (deep botanical emerald in both light & dark).
+  static LinearGradient get heroGradient => dark
+      ? const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF136B63), Color(0xFF0D4B46), Color(0xFF093532)],
+        )
+      : const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF117C72), Color(0xFF0A544E), Color(0xFF073D39)],
+        );
+
+  /// Serene deep emerald sanctuary for full-screen alarms.
+  static const alarmSanctuary = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0xFF0D5E57), Color(0xFF093E3A), Color(0xFF072B29)],
+  );
+
+  /// Soft rose blush gradient for caregiver attention cards.
+  static LinearGradient get dangerCardGradient => dark
+      ? const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF281819), Color(0xFF171E1C)],
+        )
+      : const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFFFF6F5), Color(0xFFFFFFFF)],
+        );
+
+  /// Warm honey-ivory gradient for unanswered elder waiting cards.
+  static LinearGradient get warnCardGradient => dark
+      ? const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF262015), Color(0xFF171E1C)],
+        )
+      : const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFFFFBF0), Color(0xFFFFFFFF)],
+        );
 }
 
 abstract final class AppSpacing {
@@ -98,9 +181,34 @@ abstract final class AppSpacing {
 }
 
 abstract final class AppRadius {
-  static const sm = 10.0;
-  static const md = 16.0;
+  static const sm = 12.0;
+  static const md = 18.0;
   static const lg = 24.0;
+  static const xl = 28.0;
+  static const pill = 999.0;
+}
+
+abstract final class AppShadows {
+  static List<BoxShadow> get card => AppColors.dark
+      ? [
+          BoxShadow(color: Colors.black.withValues(alpha: 0.42), blurRadius: 22, offset: const Offset(0, 8)),
+        ]
+      : [
+          BoxShadow(color: const Color(0xFF171513).withValues(alpha: 0.03), blurRadius: 4, offset: const Offset(0, 1)),
+          BoxShadow(color: const Color(0xFF171513).withValues(alpha: 0.065), blurRadius: 24, offset: const Offset(0, 10)),
+        ];
+
+  static List<BoxShadow> get dock => AppColors.dark
+      ? [
+          BoxShadow(color: Colors.black.withValues(alpha: 0.56), blurRadius: 28, offset: const Offset(0, 12)),
+        ]
+      : [
+          BoxShadow(color: const Color(0xFF171513).withValues(alpha: 0.14), blurRadius: 28, offset: const Offset(0, 10)),
+        ];
+
+  static List<BoxShadow> glow(Color color) => [
+        BoxShadow(color: color.withValues(alpha: AppColors.dark ? 0.35 : 0.32), blurRadius: 18, offset: const Offset(0, 8)),
+      ];
 }
 
 /// Elder mode is the large, low-density variant; caregiver mode is the regular app.
@@ -119,7 +227,7 @@ class DensityScale {
   final double headline;
   final double minTouchTarget;
 
-  static const caregiver = DensityScale._(body: 15, title: 18, headline: 26, minTouchTarget: 48);
+  static const caregiver = DensityScale._(body: 15, title: 18, headline: 25, minTouchTarget: 48);
 
   // Elder rules from the plan: body >= 20sp, titles >= 32sp, primary buttons >= 72dp tall.
   static const elder = DensityScale._(body: 21, title: 32, headline: 40, minTouchTarget: 72);

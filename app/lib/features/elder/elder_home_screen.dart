@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/theme/app_surfaces.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../domain/dose_status.dart';
@@ -167,199 +168,236 @@ class _ElderHomeScreenState extends ConsumerState<ElderHomeScreen> {
           final exercisesDone = exercises.where((e) => e.done).toList();
           final exercisesOpen = exercises.where((e) => !e.done && e.statusAt(_now) != DoseStatus.upcoming).toList();
           return Scaffold(
-            body: SafeArea(
+            body: AmbientScaffoldBg(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Expanded(
-                    child: RefreshIndicator(
-                      onRefresh: () => ref.read(elderScheduleProvider.notifier).refresh(),
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, AppSpacing.md),
-                        children: [
-                          Text('Chào $name', style: text.bodyLarge?.copyWith(color: AppColors.muted, fontSize: 22)),
-                          Semantics(
-                            label:
-                                'Bây giờ là ${_now.hour} giờ ${_now.minute} phút, ${_weekday[_now.weekday]} ngày ${_now.day} tháng ${_now.month}',
-                            excludeSemantics: true,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  hhmm(_now),
-                                  style: text.displaySmall?.copyWith(
-                                    fontSize: 56,
-                                    height: 1.05,
-                                    fontFeatures: const [FontFeature.tabularFigures()],
+                    child: SafeArea(
+                      bottom: false,
+                      child: RefreshIndicator(
+                        onRefresh: () => ref.read(elderScheduleProvider.notifier).refresh(),
+                        child: ListView(
+                          padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, AppSpacing.md),
+                          children: [
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primarySoft,
+                                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                                ),
+                                child: Text(
+                                  'Chào $name · ${_weekday[_now.weekday]}, ${_now.day}/${_now.month}',
+                                  style: text.bodyLarge?.copyWith(
+                                    color: AppColors.primaryText,
+                                    fontSize: 17.5,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.25,
                                   ),
                                 ),
-                                Text(
-                                  '${_weekday[_now.weekday]}, ${_now.day} tháng ${_now.month}',
-                                  style: text.bodyLarge?.copyWith(color: AppColors.muted, fontSize: 22),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.sm + 2),
+                            Semantics(
+                              label:
+                                  'Bây giờ là ${_now.hour} giờ ${_now.minute} phút, ${_weekday[_now.weekday]} ngày ${_now.day} tháng ${_now.month}',
+                              excludeSemantics: true,
+                              child: Text(
+                                hhmm(_now),
+                                style: text.displaySmall?.copyWith(
+                                  fontSize: 56,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: -1.6,
+                                  height: 1.05,
+                                  color: AppColors.ink,
+                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.lg),
+                            if (ref.watch(sessionProvider).value?.expired ?? false)
+                              _Banner(
+                                icon: Icons.link_off_rounded,
+                                color: AppColors.danger,
+                                background: AppColors.dangerSoft,
+                                text:
+                                    'Máy cần được ghép lại. Báo thức vẫn chạy theo lịch đã lưu. '
+                                    'Nhờ con tạo mã mới rồi bấm vào đây để nhập.',
+                                onTap: () => context.push('/pair'),
+                              ),
+                            if (s != null && s.clockZoneDiffers(_now))
+                              _Banner(
+                                icon: Icons.schedule_rounded,
+                                color: AppColors.danger,
+                                background: AppColors.dangerSoft,
+                                text: 'Giờ trên máy đang sai múi giờ, thuốc sẽ báo sai giờ. Nhờ con bấm vào đây để sửa.',
+                                onTap: () => context.push('/readiness'),
+                              ),
+                            if (readiness != null && !readiness.alarmsReady)
+                              _Banner(
+                                icon: Icons.warning_amber_rounded,
+                                color: AppColors.warn,
+                                background: AppColors.warnSoft,
+                                text: 'Máy chưa sẵn sàng báo thức. Nhờ con bấm vào đây để kiểm tra.',
+                                onTap: () => context.push('/readiness'),
+                              ),
+                            if (s?.offline == true)
+                              _Banner(
+                                icon: Icons.wifi_off_rounded,
+                                color: AppColors.warn,
+                                background: AppColors.warnSoft,
+                                text:
+                                    'Đang không có mạng. Máy vẫn nhắc thuốc theo lịch đã lưu'
+                                    '${s?.lastSynced == null ? '' : ' lúc ${hhmm(s!.lastSynced!)}'}.',
+                              ),
+                            if (schedule.isLoading && s == null) const LinearProgressIndicator(),
+                            if (schedule.hasError && s == null) Text(describeNetworkError(schedule.error!), style: text.bodyLarge),
+                            for (final e in waiting.entries)
+                              _WaitingCard(
+                                minute: e.key,
+                                slots: e.value,
+                                onTaken: () => _answerLate(e.key, e.value, taken: true),
+                                onNotTaken: () => _answerLate(e.key, e.value, taken: false),
+                              ),
+                            if (showNext) ...[_NextCard(slot: next, now: _now), const SizedBox(height: AppSpacing.lg)],
+                            for (final e in answered.entries)
+                              _DoneRow(
+                                ok: e.value == 'TAKEN',
+                                label:
+                                    '${hhmm(e.key)} · ${e.value == 'TAKEN'
+                                        ? 'Đã uống thuốc'
+                                        : e.value == 'NOT_TAKEN'
+                                        ? 'Chưa uống được'
+                                        : 'Bỏ qua'}',
+                                onTap: () => _showDose(context, today.firstWhere((d) => d.at == e.key)),
+                              ),
+                            for (final e in exercisesDone) _DoneRow(ok: true, label: '${hhmm(e.at)} · Đã đi tập'),
+                            for (final e in exercisesOpen)
+                              _ExerciseRow(
+                                slot: e,
+                                now: _now,
+                                onGo: () async {
+                                  await ref.read(outboxProvider).reportExercise(exerciseId: e.exercise.id, day: e.at);
+                                  await ref.read(elderScheduleProvider.notifier).reloadLocal();
+                                },
+                              ),
+                            if (later.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(left: AppSpacing.xs, top: AppSpacing.xs),
+                                child: Text(
+                                  later.length == 1
+                                      ? 'Còn 1 lần nữa lúc ${hhmm(later.first)}'
+                                      : 'Còn ${later.length} lần nữa: ${later.map(hhmm).join(', ')}',
+                                  style: text.bodyLarge?.copyWith(color: AppColors.muted),
+                                ),
+                              ),
+                            if (s != null && today.isEmpty && exercises.isEmpty)
+                              SoftCard(
+                                padding: const EdgeInsets.all(AppSpacing.md + 4),
+                                child: Text(
+                                  s.meds.isEmpty
+                                      ? 'Chưa có thuốc nào. Khi con đặt lịch, thuốc sẽ hiện ở đây.'
+                                      : 'Hôm nay không có thuốc.',
+                                  style: text.bodyLarge,
+                                ),
+                              ),
+                            if (s != null && today.isNotEmpty && next == null && waiting.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                                child: Text(
+                                  'Xong thuốc hôm nay rồi ạ.',
+                                  style: text.titleMedium?.copyWith(color: AppColors.ok, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                            const SizedBox(height: AppSpacing.xl),
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: AppSpacing.sm,
+                              children: [
+                                TextButton(onPressed: () => context.push('/readiness'), child: const Text('Kiểm tra máy')),
+                                TextButton(
+                                  style: TextButton.styleFrom(foregroundColor: AppColors.muted),
+                                  onPressed: () async {
+                                    if (await confirm(
+                                      context,
+                                      title: 'Đăng xuất?',
+                                      message: 'Máy sẽ thôi nhắc thuốc. Sẽ cần nhập lại mã của con.',
+                                      action: 'Đăng xuất',
+                                    )) {
+                                      await ref.read(sessionProvider.notifier).logout(); // also clears schedule and alarms
+                                    }
+                                  },
+                                  child: const Text('Đăng xuất'),
                                 ),
                               ],
                             ),
-                          ),
-                          const SizedBox(height: AppSpacing.lg),
-                          if (ref.watch(sessionProvider).value?.expired ?? false)
-                            _Banner(
-                              icon: Icons.link_off,
-                              color: AppColors.danger,
-                              background: AppColors.dangerSoft,
-                              text:
-                                  'Máy cần được ghép lại. Báo thức vẫn chạy theo lịch đã lưu. '
-                                  'Nhờ con tạo mã mới rồi bấm vào đây để nhập.',
-                              onTap: () => context.push('/pair'),
-                            ),
-                          if (s != null && s.clockZoneDiffers(_now))
-                            _Banner(
-                              icon: Icons.schedule,
-                              color: AppColors.danger,
-                              background: AppColors.dangerSoft,
-                              text: 'Giờ trên máy đang sai múi giờ, thuốc sẽ báo sai giờ. Nhờ con bấm vào đây để sửa.',
-                              onTap: () => context.push('/readiness'),
-                            ),
-                          if (readiness != null && !readiness.alarmsReady)
-                            _Banner(
-                              icon: Icons.warning_amber,
-                              color: AppColors.warn,
-                              background: AppColors.warnSoft,
-                              text: 'Máy chưa sẵn sàng báo thức. Nhờ con bấm vào đây để kiểm tra.',
-                              onTap: () => context.push('/readiness'),
-                            ),
-                          if (s?.offline == true)
-                            _Banner(
-                              icon: Icons.wifi_off,
-                              color: AppColors.warn,
-                              background: AppColors.warnSoft,
-                              text:
-                                  'Đang không có mạng. Máy vẫn nhắc thuốc theo lịch đã lưu'
-                                  '${s?.lastSynced == null ? '' : ' lúc ${hhmm(s!.lastSynced!)}'}.',
-                            ),
-                          if (schedule.isLoading && s == null) const LinearProgressIndicator(),
-                          if (schedule.hasError && s == null) Text(describeNetworkError(schedule.error!), style: text.bodyLarge),
-                          for (final e in waiting.entries)
-                            _WaitingCard(
-                              minute: e.key,
-                              slots: e.value,
-                              onTaken: () => _answerLate(e.key, e.value, taken: true),
-                              onNotTaken: () => _answerLate(e.key, e.value, taken: false),
-                            ),
-                          if (showNext) ...[_NextCard(slot: next, now: _now), const SizedBox(height: AppSpacing.lg)],
-                          for (final e in answered.entries)
-                            _DoneRow(
-                              ok: e.value == 'TAKEN',
-                              label:
-                                  '${hhmm(e.key)} · ${e.value == 'TAKEN'
-                                      ? 'Đã uống thuốc'
-                                      : e.value == 'NOT_TAKEN'
-                                      ? 'Chưa uống được'
-                                      : 'Bỏ qua'}',
-                              onTap: () => _showDose(context, today.firstWhere((d) => d.at == e.key)),
-                            ),
-                          for (final e in exercisesDone) _DoneRow(ok: true, label: '${hhmm(e.at)} · Đã đi tập'),
-                          for (final e in exercisesOpen)
-                            _ExerciseRow(
-                              slot: e,
-                              now: _now,
-                              onGo: () async {
-                                await ref.read(outboxProvider).reportExercise(exerciseId: e.exercise.id, day: e.at);
-                                await ref.read(elderScheduleProvider.notifier).reloadLocal();
-                              },
-                            ),
-                          if (later.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(left: AppSpacing.xs, top: AppSpacing.xs),
-                              child: Text(
-                                later.length == 1
-                                    ? 'Còn 1 lần nữa lúc ${hhmm(later.first)}'
-                                    : 'Còn ${later.length} lần nữa: ${later.map(hhmm).join(', ')}',
-                                style: text.bodyLarge?.copyWith(color: AppColors.muted),
-                              ),
-                            ),
-                          if (s != null && today.isEmpty && exercises.isEmpty)
-                            Text(
-                              s.meds.isEmpty
-                                  ? 'Chưa có thuốc nào. Khi con đặt lịch, thuốc sẽ hiện ở đây.'
-                                  : 'Hôm nay không có thuốc.',
-                              style: text.bodyLarge,
-                            ),
-                          if (s != null && today.isNotEmpty && next == null && waiting.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: AppSpacing.sm),
-                              child: Text('Xong thuốc hôm nay rồi ạ.', style: text.titleMedium?.copyWith(color: AppColors.ok)),
-                            ),
-                          const SizedBox(height: AppSpacing.xl),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              TextButton(onPressed: () => context.push('/readiness'), child: const Text('Kiểm tra máy')),
-                              TextButton(
-                                style: TextButton.styleFrom(foregroundColor: AppColors.muted),
-                                onPressed: () async {
-                                  if (await confirm(
-                                    context,
-                                    title: 'Đăng xuất?',
-                                    message: 'Máy sẽ thôi nhắc thuốc. Sẽ cần nhập lại mã của con.',
-                                    action: 'Đăng xuất',
-                                  )) {
-                                    await ref.read(sessionProvider.notifier).logout(); // also clears schedule and alarms
-                                  }
-                                },
-                                child: const Text('Đăng xuất'),
-                              ),
-                            ],
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.md),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton(
-                            key: const Key('callChild'),
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size.fromHeight(88),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-                              textStyle: text.titleMedium?.copyWith(fontSize: 22, fontWeight: FontWeight.w700),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      border: Border(top: BorderSide(color: AppColors.hairline)),
+                    ),
+                    child: SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(AppSpacing.md + 4, AppSpacing.sm + 4, AppSpacing.md + 4, AppSpacing.md),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton(
+                                key: const Key('callChild'),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: AppColors.primary,
+                                  foregroundColor: AppColors.onAccent,
+                                  minimumSize: const Size(0, 86),
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                                  textStyle: text.titleMedium?.copyWith(fontSize: 21, fontWeight: FontWeight.w700),
+                                ),
+                                onPressed: _groupId == null ? null : () => showCallSheet(context, _groupId!),
+                                child: const Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.call_rounded, size: 30),
+                                    SizedBox(height: 4),
+                                    Text('Gọi cho con', textAlign: TextAlign.center),
+                                  ],
+                                ),
+                              ),
                             ),
-                            onPressed: _groupId == null ? null : () => showCallSheet(context, _groupId!),
-                            child: const Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.call, size: 30),
-                                SizedBox(height: 4),
-                                Text('Gọi cho con', textAlign: TextAlign.center),
-                              ],
+                            const SizedBox(width: AppSpacing.sm + 4),
+                            Expanded(
+                              child: OutlinedButton(
+                                key: const Key('unwell'),
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: AppColors.dangerSoft,
+                                  foregroundColor: AppColors.danger,
+                                  side: BorderSide(color: AppColors.danger.withValues(alpha: 0.35), width: 1.5),
+                                  minimumSize: const Size(0, 86),
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                                  textStyle: text.titleMedium?.copyWith(fontSize: 21, fontWeight: FontWeight.w700),
+                                ),
+                                onPressed: _unwell,
+                                child: const Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.favorite_border_rounded, size: 30),
+                                    SizedBox(height: 4),
+                                    Text('Tôi thấy mệt', textAlign: TextAlign.center),
+                                  ],
+                                ),
+                              ),
                             ),
-                          ),
+                          ],
                         ),
-                        const SizedBox(width: AppSpacing.sm + 4),
-                        Expanded(
-                          child: OutlinedButton(
-                            key: const Key('unwell'),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.danger,
-                              side: BorderSide(color: AppColors.danger, width: 2.5),
-                              minimumSize: const Size.fromHeight(88),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-                              textStyle: text.titleMedium?.copyWith(fontSize: 22, fontWeight: FontWeight.w700),
-                            ),
-                            onPressed: _unwell,
-                            child: const Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.favorite_border, size: 30),
-                                SizedBox(height: 4),
-                                Text('Tôi thấy mệt', textAlign: TextAlign.center),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ],

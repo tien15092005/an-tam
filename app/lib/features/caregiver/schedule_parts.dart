@@ -23,14 +23,18 @@ class _AddChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final fg = strong ? AppColors.onAccent : AppColors.ink;
+    final radius = BorderRadius.circular(AppRadius.lg);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: Material(
-        color: strong ? AppColors.primary : AppColors.background,
-        borderRadius: BorderRadius.circular(AppRadius.md),
+        color: strong ? AppColors.primarySoft : AppColors.background,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(color: strong ? AppColors.primary.withValues(alpha: 0.25) : AppColors.hairline),
+        ),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderRadius: radius,
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.md),
@@ -40,24 +44,26 @@ class _AddChoice extends StatelessWidget {
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(
-                    color: strong ? AppColors.onAccent.withValues(alpha: 0.16) : (iconBackground ?? AppColors.primarySoft),
+                    color: strong ? AppColors.primary : (iconBackground ?? AppColors.primarySoft),
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: Icon(icon, color: strong ? fg : (iconColor ?? AppColors.primary)),
+                  child: Icon(icon, color: strong ? AppColors.onAccent : (iconColor ?? AppColors.primary)),
                 ),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title, style: text.titleSmall?.copyWith(color: fg)),
+                      Text(title, style: text.titleSmall?.copyWith(color: AppColors.ink, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 2),
                       Text(
                         subtitle,
-                        style: text.bodySmall?.copyWith(color: strong ? fg.withValues(alpha: 0.85) : AppColors.muted),
+                        style: text.bodySmall?.copyWith(color: strong ? AppColors.inkSub : AppColors.muted),
                       ),
                     ],
                   ),
                 ),
+                Icon(Icons.chevron_right_rounded, color: strong ? AppColors.primary : AppColors.muted),
               ],
             ),
           ),
@@ -83,55 +89,69 @@ class _WeekStrip extends ConsumerWidget {
       calendarProvider((groupId: elder.groupId, elderUserId: elder.elderUserId, from: ymd(days.first), to: ymd(days.last))),
     );
     final byDay = {for (final d in data.value ?? const <CalendarDay>[]) ymd(d.date): d};
-    return Row(
-      children: [
-        for (final d in days)
-          Expanded(
-            child: Builder(
-              builder: (context) {
-                final today = d == _today;
-                final info = byDay[ymd(d)];
-                final dot = info?.dot;
-                return Semantics(
-                  button: true,
-                  label: info?.semantics ?? 'Ngày ${d.day} tháng ${d.month}',
-                  excludeSemantics: true,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () => onTap(d),
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 2),
-                      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-                      decoration: BoxDecoration(
-                        color: today ? AppColors.primary : Colors.transparent,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Column(
-                        children: [
-                          Text(
-                            _weekdays[d.weekday - 1],
-                            style: text.labelMedium?.copyWith(color: today ? AppColors.onAccent : AppColors.muted),
-                          ),
-                          const SizedBox(height: 2),
-                          Text('${d.day}', style: text.titleSmall?.copyWith(color: today ? AppColors.onAccent : AppColors.ink)),
-                          const SizedBox(height: 4),
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: dot == null ? Colors.transparent : (today ? AppColors.onAccent : dot.$1),
-                              shape: BoxShape.circle,
+    return SoftCard(
+      padding: const EdgeInsets.all(8),
+      child: Row(
+        children: [
+          for (final d in days)
+            Expanded(
+              child: Builder(
+                builder: (context) {
+                  final today = d == _today;
+                  final info = byDay[ymd(d)];
+                  final dot = info?.dot;
+                  return Semantics(
+                    button: true,
+                    label: info?.semantics ?? 'Ngày ${d.day} tháng ${d.month}',
+                    excludeSemantics: true,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => onTap(d),
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        decoration: BoxDecoration(
+                          gradient: today ? AppColors.heroGradient : null,
+                          borderRadius: BorderRadius.circular(14),
+                          boxShadow: today ? AppShadows.glow(AppColors.primary) : null,
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              _weekdays[d.weekday - 1],
+                              style: text.labelMedium?.copyWith(
+                                fontSize: 11.5,
+                                color: today ? Colors.white.withValues(alpha: 0.82) : AppColors.muted,
+                              ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 4),
+                            Text(
+                              '${d.day}',
+                              style: text.titleSmall?.copyWith(
+                                color: today ? Colors.white : AppColors.ink,
+                                fontWeight: today ? FontWeight.w700 : FontWeight.w600,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: dot == null ? Colors.transparent : (today ? const Color(0xFF6EE7B7) : dot.$1),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -157,19 +177,17 @@ class _MedicinesBySession extends ConsumerWidget {
           error: (e, _) => Text(describeNetworkError(e)),
           data: (meds) {
             if (meds.isEmpty) {
-              return Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  child: Column(
-                    children: [
-                      Icon(Icons.medication_outlined, size: 40, color: AppColors.muted),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        owner ? 'Chưa có thuốc nào. Bấm "+ Thêm" để chụp toa hoặc nhập tay.' : 'Chưa có thuốc nào.',
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
+              return SoftCard(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Column(
+                  children: [
+                    Icon(Icons.medication_outlined, size: 40, color: AppColors.muted),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      owner ? 'Chưa có thuốc nào. Bấm "+ Thêm" để chụp toa hoặc nhập tay.' : 'Chưa có thuốc nào.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
                 ),
               );
             }
@@ -186,38 +204,59 @@ class _MedicinesBySession extends ConsumerWidget {
               children: [
                 for (final session in order) ...[
                   SectionLabel('$session · ${(bySession[session]!.keys.toList()..sort()).join(', ')}'),
-                  Card(
-                    child: Column(
-                      children: [
-                        for (final t in bySession[session]!.keys.toList()..sort())
-                          for (final m in bySession[session]![t]!)
-                            ListTile(
-                              contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 2),
-                              leading: m.images.isEmpty
-                                  ? const NoMedPhoto(size: 44)
-                                  : RemoteMedPhoto(url: m.images.first.url, size: 44),
-                              title: Text(m.title, style: text.titleSmall),
-                              subtitle: Text(
-                                [
-                                  if (m.dosage != null) m.dosage!,
-                                  if (m.description.isNotEmpty) m.description,
-                                  if (bySession[session]!.length > 1) t,
-                                  if (!m.everyDay || m.endDate != null) scheduleSummary(m).split(' · ').first,
-                                ].join(' · '),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
+                  SoftCard(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Builder(
+                      builder: (_) {
+                        final items = <({String time, Medication med})>[
+                          for (final t in bySession[session]!.keys.toList()..sort())
+                            for (final m in bySession[session]![t]!) (time: t, med: m),
+                        ];
+                        return Column(
+                          children: [
+                            for (var i = 0; i < items.length; i++) ...[
+                              if (i > 0)
+                                Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: AppColors.hairline,
+                                  indent: 76,
+                                  endIndent: AppSpacing.md,
+                                ),
+                              ListTile(
+                                contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 4),
+                                leading: items[i].med.images.isEmpty
+                                    ? const NoMedPhoto(size: 48)
+                                    : RemoteMedPhoto(url: items[i].med.images.first.url, size: 48),
+                                title: Text(items[i].med.title, style: text.titleSmall),
+                                subtitle: Text(
+                                  [
+                                    if (items[i].med.dosage != null) items[i].med.dosage!,
+                                    if (items[i].med.description.isNotEmpty) items[i].med.description,
+                                    if (bySession[session]!.length > 1) items[i].time,
+                                    if (!items[i].med.everyDay || items[i].med.endDate != null)
+                                      scheduleSummary(items[i].med).split(' · ').first,
+                                  ].join(' · '),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                trailing: owner ? Icon(Icons.chevron_right, color: AppColors.muted) : null,
+                                onTap: owner ? () => onEdit(items[i].med) : null,
                               ),
-                              trailing: owner ? const Icon(Icons.chevron_right) : null,
-                              onTap: owner ? () => onEdit(m) : null,
-                            ),
-                      ],
+                            ],
+                          ],
+                        );
+                      },
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.sm),
+                  const SizedBox(height: AppSpacing.md),
                 ],
-                Text(
-                  'Ảnh và mô tả chỉ để tham khảo. Nếu nghi ngờ, đối chiếu vỏ thuốc và hỏi dược sĩ, bác sĩ.',
-                  style: text.bodySmall,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                  child: Text(
+                    'Ảnh và mô tả chỉ để tham khảo. Nếu nghi ngờ, đối chiếu vỏ thuốc và hỏi dược sĩ, bác sĩ.',
+                    style: text.bodySmall,
+                  ),
                 ),
               ],
             );

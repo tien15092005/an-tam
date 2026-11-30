@@ -112,11 +112,14 @@ class _VoiceButtonState extends State<VoiceButton> {
         OutlinedButton.icon(
           style: OutlinedButton.styleFrom(
             foregroundColor: fg,
-            side: BorderSide(color: fg.withValues(alpha: 0.7), width: 2),
-            minimumSize: const Size(0, 64),
+            backgroundColor: fg.withValues(alpha: _listening ? 0.18 : 0.08),
+            side: BorderSide(color: fg.withValues(alpha: _listening ? 0.85 : 0.45), width: 1.5),
+            shape: const StadiumBorder(),
+            minimumSize: const Size(0, 58),
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
           ),
           onPressed: _listening ? _stop : _listen,
-          icon: Icon(_listening ? Icons.hearing : Icons.mic, size: 32),
+          icon: Icon(_listening ? Icons.hearing_rounded : Icons.mic_rounded, size: 26),
           label: Text(_listening ? 'Đang nghe...' : 'Bấm để nói'),
         ),
         if (_heard.isNotEmpty)

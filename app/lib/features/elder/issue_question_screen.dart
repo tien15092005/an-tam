@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme/app_surfaces.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../domain/voice_intent.dart';
@@ -119,10 +120,12 @@ class _IssueQuestionScreenState extends ConsumerState<IssueQuestionScreen> {
           return PopScope(
             canPop: false,
             child: Scaffold(
-              body: SafeArea(
-                child: ListView(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  children: _answered ? _after(context, text, groupId) : _ask(context, text),
+              body: AmbientScaffoldBg(
+                child: SafeArea(
+                  child: ListView(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    children: _answered ? _after(context, text, groupId) : _ask(context, text),
+                  ),
                 ),
               ),
             ),
@@ -135,28 +138,47 @@ class _IssueQuestionScreenState extends ConsumerState<IssueQuestionScreen> {
   List<Widget> _ask(BuildContext context, TextTheme text) {
     final name = ref.read(elderScheduleProvider).value?.callName ?? '';
     final who = name.isEmpty ? '' : '${name.split(' ').first} ';
+    final badgeColor = widget.args.taken ? AppColors.ok : AppColors.warn;
+    final badgeBg = widget.args.taken ? AppColors.okSoft : AppColors.warnSoft;
+
     Widget tile(IssueKind kind, IconData icon, String label) {
       final danger = kind == IssueKind.unwell;
-      return OutlinedButton(
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size.fromHeight(120),
-          padding: const EdgeInsets.all(AppSpacing.sm),
-          foregroundColor: danger ? AppColors.danger : AppColors.ink,
-          side: BorderSide(color: danger ? AppColors.danger : AppColors.line, width: danger ? 2.5 : 2),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        ),
-        onPressed: () => _finish(kind),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 34, color: danger ? AppColors.danger : AppColors.warn),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontWeight: danger ? FontWeight.w700 : FontWeight.w600),
-            ),
-          ],
+      final accent = danger ? AppColors.danger : AppColors.warn;
+      return Semantics(
+        button: true,
+        label: label,
+        child: SoftCard(
+          radius: AppRadius.lg,
+          color: danger ? AppColors.dangerSoft : AppColors.surface,
+          borderColor: danger ? AppColors.danger.withValues(alpha: 0.35) : AppColors.hairline,
+          borderWidth: danger ? 1.5 : 1.0,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm + 4, vertical: 12),
+          onTap: () => _finish(kind),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: danger ? AppColors.danger.withValues(alpha: 0.14) : AppColors.warnSoft,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 28, color: accent),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: text.titleMedium?.copyWith(
+                  fontSize: 20,
+                  fontWeight: danger ? FontWeight.w700 : FontWeight.w600,
+                  color: danger ? AppColors.danger : AppColors.ink,
+                  height: 1.2,
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -167,23 +189,28 @@ class _IssueQuestionScreenState extends ConsumerState<IssueQuestionScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: widget.args.taken ? AppColors.okSoft : AppColors.warnSoft,
-            borderRadius: BorderRadius.circular(14),
+            color: badgeBg,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            border: Border.all(color: badgeColor.withValues(alpha: 0.28)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                widget.args.taken ? Icons.check : Icons.info_outline,
-                color: widget.args.taken ? AppColors.ok : AppColors.warn,
-                size: 24,
+                widget.args.taken ? Icons.check_circle_rounded : Icons.info_outline_rounded,
+                color: badgeColor,
+                size: 22,
               ),
-              const SizedBox(width: 6),
-              Text(
-                widget.args.taken ? 'Đã ghi: đã uống' : 'Đã ghi: chưa uống được',
-                style: text.bodyLarge?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: widget.args.taken ? AppColors.ok : AppColors.warn,
+              const SizedBox(width: 7),
+              Flexible(
+                child: Text(
+                  widget.args.taken ? 'Đã ghi: đã uống' : 'Đã ghi: chưa uống được',
+                  style: text.bodyLarge?.copyWith(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: badgeColor,
+                    height: 1.2,
+                  ),
                 ),
               ),
             ],
@@ -195,19 +222,24 @@ class _IssueQuestionScreenState extends ConsumerState<IssueQuestionScreen> {
         header: true,
         child: Text(
           widget.args.taken ? '${who}có gặp vấn đề gì không ạ?' : 'Vì sao ${who}chưa uống được ạ?',
-          style: text.headlineMedium?.copyWith(fontSize: 34, height: 1.2),
+          style: text.headlineMedium?.copyWith(
+            fontSize: 31,
+            fontWeight: FontWeight.w700,
+            height: 1.2,
+            letterSpacing: -0.4,
+          ),
         ),
       ),
-      const SizedBox(height: AppSpacing.md),
+      const SizedBox(height: AppSpacing.md + 4),
       if (widget.args.taken) ...[
         FilledButton(
           key: const Key('noProblem'),
           style: FilledButton.styleFrom(
             backgroundColor: AppColors.ok,
             foregroundColor: AppColors.onAccent,
-            minimumSize: const Size.fromHeight(100),
-            textStyle: text.headlineSmall?.copyWith(fontSize: 30),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+            minimumSize: const Size.fromHeight(92),
+            textStyle: text.headlineSmall?.copyWith(fontSize: 28, fontWeight: FontWeight.w700),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
           ),
           onPressed: () => _finish(null),
           child: const Text('Không có gì'),
@@ -220,17 +252,23 @@ class _IssueQuestionScreenState extends ConsumerState<IssueQuestionScreen> {
         physics: const NeverScrollableScrollPhysics(),
         mainAxisSpacing: AppSpacing.sm + 4,
         crossAxisSpacing: AppSpacing.sm + 4,
-        childAspectRatio: 1.3,
+        childAspectRatio: 0.95,
         children: [
-          tile(IssueKind.lostMedicine, Icons.search_off, 'Mất thuốc'),
+          tile(IssueKind.lostMedicine, Icons.search_off_rounded, 'Mất thuốc'),
           tile(IssueKind.outOfMedicine, Icons.inventory_2_outlined, 'Hết thuốc'),
-          tile(IssueKind.unsurePill, Icons.help_outline, 'Thuốc trông lạ'),
-          tile(IssueKind.unwell, Icons.favorite_border, 'Tôi thấy mệt'),
+          tile(IssueKind.unsurePill, Icons.help_outline_rounded, 'Thuốc trông lạ'),
+          tile(IssueKind.unwell, Icons.favorite_border_rounded, 'Tôi thấy mệt'),
         ],
       ),
       const SizedBox(height: AppSpacing.sm + 4),
       OutlinedButton(
-        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(68)),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(68),
+          backgroundColor: AppColors.surface,
+          foregroundColor: AppColors.ink,
+          side: BorderSide(color: AppColors.line, width: 1.25),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        ),
         onPressed: () => _finish(IssueKind.otherIssue),
         child: const Text('Vấn đề khác'),
       ),
@@ -239,19 +277,35 @@ class _IssueQuestionScreenState extends ConsumerState<IssueQuestionScreen> {
         child: VoiceButton(onHeard: _onVoice, foreground: AppColors.primary),
       ),
       const SizedBox(height: AppSpacing.md),
-      Text('Các con sẽ nhận được câu trả lời.', textAlign: TextAlign.center, style: text.bodyMedium),
+      Text(
+        'Các con sẽ nhận được câu trả lời.',
+        textAlign: TextAlign.center,
+        style: text.bodyMedium?.copyWith(color: AppColors.muted),
+      ),
     ];
   }
 
   List<Widget> _after(BuildContext context, TextTheme text, int? groupId) {
     final issue = _issue;
+    final ok = issue == null;
+    final accent = ok ? AppColors.ok : AppColors.primary;
+    final soft = ok ? AppColors.okSoft : AppColors.primarySoft;
     return [
-      Icon(
-        issue == null ? Icons.check_circle : Icons.mark_email_read,
-        size: 72,
-        color: issue == null ? AppColors.ok : AppColors.primary,
+      const SizedBox(height: AppSpacing.md),
+      Center(
+        child: Container(
+          width: 104,
+          height: 104,
+          decoration: BoxDecoration(color: soft, shape: BoxShape.circle),
+          child: Icon(
+            ok ? Icons.check_circle_rounded : Icons.mark_email_read_rounded,
+            size: 62,
+            color: accent,
+          ),
+        ),
       ),
-      Text(issue == null ? 'Cảm ơn ạ!' : 'Đã báo cho các con', style: text.headlineMedium, textAlign: TextAlign.center),
+      const SizedBox(height: AppSpacing.md),
+      Text(ok ? 'Cảm ơn ạ!' : 'Đã báo cho các con', style: text.headlineMedium, textAlign: TextAlign.center),
       const SizedBox(height: AppSpacing.lg),
       if (issue == IssueKind.unwell) UnwellHelp(groupId: groupId),
       if (issue == IssueKind.otherIssue) ...[

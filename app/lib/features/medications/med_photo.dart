@@ -29,39 +29,85 @@ class RemoteMedPhoto extends ConsumerWidget {
 
 /// A photo already saved on the elder's phone (works offline).
 class LocalMedPhoto extends StatelessWidget {
-  const LocalMedPhoto({super.key, required this.path, this.size = 96});
+  const LocalMedPhoto({super.key, required this.path, this.size = 96, this.lightSurface = false});
 
   final String path;
   final double size;
+  final bool lightSurface;
 
   @override
   Widget build(BuildContext context) => _Frame(
-        size: size,
-        child: Image.file(File(path), fit: BoxFit.cover, width: size, height: size,
-            errorBuilder: (_, _, _) => Icon(Icons.medication, color: AppColors.primary)),
-      );
+    size: size,
+    lightSurface: lightSurface,
+    child: Image.file(
+      File(path),
+      fit: BoxFit.cover,
+      width: size,
+      height: size,
+      errorBuilder: (_, _, _) => Icon(
+        Icons.medication_outlined,
+        color: lightSurface ? Palette.light.primary : AppColors.primary,
+        size: size * 0.45,
+      ),
+    ),
+  );
 }
 
 /// Placeholder when a medication has no photo yet.
 class NoMedPhoto extends StatelessWidget {
-  const NoMedPhoto({super.key, this.size = 64});
+  const NoMedPhoto({super.key, this.size = 64, this.lightSurface = false});
 
   final double size;
+  final bool lightSurface;
 
   @override
-  Widget build(BuildContext context) =>
-      _Frame(size: size, child: Icon(Icons.medication, color: AppColors.primary, size: size * 0.5));
+  Widget build(BuildContext context) => _Frame(
+    size: size,
+    lightSurface: lightSurface,
+    child: Icon(
+      Icons.medication_outlined,
+      color: lightSurface ? Palette.light.primary : AppColors.primary,
+      size: size * 0.46,
+    ),
+  );
 }
 
 class _Frame extends StatelessWidget {
-  const _Frame({required this.size, required this.child});
+  const _Frame({required this.size, required this.child, this.lightSurface = false});
 
   final double size;
   final Widget child;
+  final bool lightSurface;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        child: Container(width: size, height: size, color: AppColors.primarySoft, child: child),
-      );
+  Widget build(BuildContext context) {
+    final radius = (size * 0.26).clamp(12.0, 28.0);
+    final useDark = AppColors.dark && !lightSurface;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: useDark
+              ? const [Color(0xFF232C2A), Color(0xFF19201E)]
+              : const [Color(0xFFFBF8F2), Color(0xFFEDE6D9)],
+        ),
+        border: Border.all(color: useDark ? Palette.dark.hairline : Palette.light.hairline),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: useDark ? 0.25 : 0.06),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius - 0.5),
+        child: Center(child: child),
+      ),
+    );
+  }
 }

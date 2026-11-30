@@ -1,31 +1,142 @@
 part of 'today_tab.dart';
 
+/// Compact warm segmented pill switcher for families with multiple elders.
+class ElderPillSwitcher extends StatelessWidget {
+  const ElderPillSwitcher({
+    super.key,
+    required this.elders,
+    required this.selectedId,
+    required this.onChanged,
+    this.compact = false,
+  });
+
+  final List<GroupMember> elders;
+  final int? selectedId;
+  final ValueChanged<int> onChanged;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget pill(GroupMember e) {
+      final active = e.userId == selectedId;
+      return Semantics(
+        button: true,
+        selected: active,
+        label: e.displayName,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            onTap: () => onChanged(e.userId),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              padding: EdgeInsets.symmetric(horizontal: compact ? 9 : 12, vertical: compact ? 6 : 7),
+              decoration: BoxDecoration(
+                color: active ? AppColors.surface : Colors.transparent,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                boxShadow: active
+                    ? [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: AppColors.dark ? 0.3 : 0.08),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: compact ? 54 : 132),
+                child: Text(
+                  e.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                    color: active ? AppColors.ink : AppColors.muted,
+                    height: 1.15,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (compact) {
+      return Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceTint,
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < elders.length; i++) ...[
+              if (i > 0) const SizedBox(width: 2),
+              pill(elders[i]),
+            ],
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceTint,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        children: [for (final e in elders) pill(e)],
+      ),
+    );
+  }
+}
+
+class _ElderPillSwitcher extends ElderPillSwitcher {
+  const _ElderPillSwitcher({
+    required super.elders,
+    required super.selectedId,
+    required super.onChanged,
+    super.compact,
+  });
+}
+
 class _EmptyFamily extends StatelessWidget {
   const _EmptyFamily({required this.owner});
   final bool owner;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Row(
-        children: [
-          Icon(Icons.elderly, color: AppColors.primary, size: 32),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Text(
-              owner
-                  ? 'Chưa có hồ sơ bố mẹ. Vào tab "Gia đình" để thêm bố / mẹ và lấy mã ghép máy.'
-                  : 'Chưa có hồ sơ bố mẹ. Người đặt lịch thuốc sẽ thêm.',
-            ),
+  Widget build(BuildContext context) => SoftCard(
+    padding: const EdgeInsets.all(AppSpacing.md),
+    child: Row(
+      children: [
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(color: AppColors.primarySoft, shape: BoxShape.circle),
+          child: Icon(Icons.elderly, color: AppColors.primary, size: 24),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Text(
+            owner
+                ? 'Chưa có hồ sơ bố mẹ. Vào tab "Gia đình" để thêm bố / mẹ và lấy mã ghép máy.'
+                : 'Chưa có hồ sơ bố mẹ. Người đặt lịch thuốc sẽ thêm.',
           ),
-        ],
-      ),
+        ),
+      ],
     ),
   );
 }
 
-/// "Bà Lan đã uống 3/6 liều" with one bar piece per dose, coloured by its status, and the next dose.
+/// Luxury emerald hero card with botanical arcs, expressive fraction, dose rhythm bars, and frosted next-dose bar.
 class _Hero extends StatelessWidget {
   const _Hero({required this.view});
   final DayView view;
@@ -34,77 +145,237 @@ class _Hero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final total = view.slots.length;
     final taken = view.slots.where((s) => s.status == 'TAKEN').length;
     final next = view.byTime.entries.where((e) => e.value.any((s) => s.status == 'UPCOMING' || s.status == 'DUE')).firstOrNull;
     final d = view.date;
-    final headline = total == 0
-        ? '${view.callName} hôm nay không có thuốc'
-        : taken == total
-        ? '${view.callName} đã uống đủ thuốc hôm nay'
-        : '${view.callName} đã uống $taken/$total liều';
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    final times = view.byTime.keys.take(5).toList();
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: AppColors.heroGradient,
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        boxShadow: AppShadows.glow(AppColors.primaryDeep),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        child: Stack(
           children: [
-            Row(
-              children: [
-                InitialAvatar(view.callName, size: 44, strong: true),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: BotanicalArcsPainter(centerAlignment: Alignment(0.95, -0.95)),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('${_weekday[d.weekday]}, ${d.day}/${d.month}', style: text.bodySmall),
-                      Text(headline, style: text.titleMedium?.copyWith(fontSize: 19, fontWeight: FontWeight.w700)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            if (total > 0) ...[
-              const SizedBox(height: AppSpacing.md),
-              Semantics(
-                label: 'Đã uống $taken trên $total liều',
-                excludeSemantics: true,
-                child: Row(
-                  children: [
-                    for (var i = 0; i < view.slots.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 4),
                       Expanded(
-                        child: Container(
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: _barColor(view.slots[i].status),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${_weekday[d.weekday]}, ${d.day}/${d.month}',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                                color: Colors.white.withValues(alpha: 0.78),
+                                height: 1.2,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            if (total == 0)
+                              const Text(
+                                'Hôm nay không có thuốc',
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                  height: 1.22,
+                                ),
+                              )
+                            else
+                              Text.rich(
+                                TextSpan(
+                                  children: [
+                                    TextSpan(
+                                      text: '$taken',
+                                      style: const TextStyle(
+                                        fontSize: 34,
+                                        fontWeight: FontWeight.w700,
+                                        color: Colors.white,
+                                        height: 1.05,
+                                        letterSpacing: -0.8,
+                                        fontFeatures: [FontFeature.tabularFigures()],
+                                      ),
+                                    ),
+                                    TextSpan(
+                                      text: ' / $total liều',
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w500,
+                                        color: Colors.white.withValues(alpha: 0.8),
+                                        height: 1.15,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: const BoxDecoration(color: Color(0xFF6EE7B7), shape: BoxShape.circle),
+                            ),
+                            const SizedBox(width: 6),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 108),
+                              child: Text(
+                                view.callName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white,
+                                  height: 1.1,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
-                  ],
-                ),
-              ),
-            ],
-            if (next != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Text.rich(
-                TextSpan(
-                  children: [
-                    const TextSpan(text: 'Liều tiếp theo '),
-                    TextSpan(
-                      text: next.key,
-                      style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink),
+                  ),
+                  if (total > 0) ...[
+                    const SizedBox(height: 16),
+                    Semantics(
+                      label: 'Đã uống $taken trên $total liều',
+                      excludeSemantics: true,
+                      child: Row(
+                        children: [
+                          for (var i = 0; i < view.slots.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 5),
+                            Expanded(
+                              child: Container(
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  color: _barColor(view.slots[i].status),
+                                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                    TextSpan(text: ' · ${next.value.map((s) => s.name).join(', ')}'),
+                    if (times.isNotEmpty) ...[
+                      const SizedBox(height: 7),
+                      Row(
+                        mainAxisAlignment: times.length == 1 ? MainAxisAlignment.start : MainAxisAlignment.spaceBetween,
+                        children: [
+                          for (final t in times)
+                            Text(
+                              t,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: Colors.white.withValues(alpha: 0.68),
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
                   ],
-                ),
-                style: text.bodyMedium,
+                  if (next != null) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.11),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.schedule_rounded, size: 16, color: Color(0xFF6EE7B7)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: 'Liều tiếp theo ',
+                                    style: TextStyle(color: Colors.white.withValues(alpha: 0.78)),
+                                  ),
+                                  TextSpan(
+                                    text: next.key,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                      fontFeatures: [FontFeature.tabularFigures()],
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: ' · ${next.value.map((s) => s.name).join(', ')}',
+                                    style: TextStyle(color: Colors.white.withValues(alpha: 0.88)),
+                                  ),
+                                ],
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 13, height: 1.3),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ] else if (total > 0 && taken == total) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.11),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.check_circle_rounded, size: 16, color: Color(0xFF6EE7B7)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '${view.callName} đã uống đủ thuốc hôm nay',
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white, height: 1.25),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
               ),
-            ],
+            ),
           ],
         ),
       ),
@@ -112,11 +383,11 @@ class _Hero extends StatelessWidget {
   }
 
   static Color _barColor(String status) => switch (status) {
-    'TAKEN' => AppColors.ok,
-    'MISSED' => AppColors.danger,
-    'NOT_TAKEN' => AppColors.warn,
-    'DUE' => AppColors.primary,
-    _ => AppColors.line,
+    'TAKEN' => const Color(0xFF6EE7B7),
+    'MISSED' => const Color(0xFFFDA4AF),
+    'NOT_TAKEN' => const Color(0xFFFCD34D),
+    'DUE' => Colors.white,
+    _ => Colors.white24,
   };
 }
 
@@ -169,25 +440,34 @@ class _NeedsYou extends ConsumerWidget {
           _AttentionCard(
             strong: true,
             title: 'Chưa xác nhận liều ${e.key}',
-            subtitle:
-                '${e.value.map((s) => [s.name, s.dosage].whereType<String>().join(' ')).join(', ')} · '
-                'quá ${_minutesSince(view.date, e.key)} phút',
+            badge: 'Quá ${_minutesSince(view.date, e.key)} phút',
+            subtitle: e.value.map((s) => [s.name, s.dosage].whereType<String>().join(' ')).join(', '),
             actions: [
               if (view.phone != null)
                 Expanded(
+                  flex: 2,
                   child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
                     onPressed: () => callNumber(view.phone!),
-                    icon: const Icon(Icons.call, size: 18),
-                    label: Text('Gọi ${_short(view.callName)}'),
+                    icon: const Icon(Icons.call_rounded, size: 17),
+                    label: Text('Gọi ${_short(view.callName)}', maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 ),
               if (view.phone != null) const SizedBox(width: AppSpacing.sm),
               Expanded(
+                flex: 3,
                 child: FilledButton(
-                  style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
                   onPressed: () => onMark(e.key, e.value.where((s) => s.canMark).toList()),
-                  child: const Text('Đánh dấu đã uống'),
+                  child: const Text('Đánh dấu đã uống', maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
               ),
             ],
@@ -197,7 +477,11 @@ class _NeedsYou extends ConsumerWidget {
             icon: a.icon,
             title: a.sentence,
             subtitle: 'Lúc ${hhmmOf(a.createdAt)} ngày ${a.createdAt.day}/${a.createdAt.month}',
-            trailing: TextButton(onPressed: () => resolve(a), child: const Text('Đã xử lý')),
+            trailing: TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
+              onPressed: () => resolve(a),
+              child: const Text('Đã xử lý'),
+            ),
           ),
         const SizedBox(height: AppSpacing.md),
       ],
@@ -220,6 +504,7 @@ class _AttentionCard extends StatelessWidget {
   const _AttentionCard({
     required this.title,
     required this.subtitle,
+    this.badge,
     this.icon,
     this.actions,
     this.trailing,
@@ -228,6 +513,7 @@ class _AttentionCard extends StatelessWidget {
 
   final String title;
   final String subtitle;
+  final String? badge;
   final IconData? icon;
   final List<Widget>? actions;
   final Widget? trailing;
@@ -236,41 +522,85 @@ class _AttentionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return Container(
+    return SoftCard(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: strong ? AppColors.danger : AppColors.line, width: strong ? 1.5 : 1),
-      ),
+      gradient: strong ? AppColors.dangerCardGradient : null,
+      borderColor: strong ? AppColors.danger.withValues(alpha: 0.25) : AppColors.hairline,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (icon != null) ...[Icon(icon, color: AppColors.danger, size: 26), const SizedBox(width: AppSpacing.sm)],
+              if (strong) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(color: AppColors.danger, shape: BoxShape.circle),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ] else if (icon != null) ...[
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(color: AppColors.dangerSoft, shape: BoxShape.circle),
+                  child: Icon(icon, color: AppColors.danger, size: 20),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: text.titleSmall),
-                    Text(subtitle, style: text.bodySmall),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(title, style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                        ),
+                        if (badge != null) ...[
+                          const SizedBox(width: AppSpacing.sm),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                            decoration: BoxDecoration(
+                              color: AppColors.dangerSoft,
+                              borderRadius: BorderRadius.circular(AppRadius.pill),
+                            ),
+                            child: Text(
+                              badge!,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.danger,
+                                height: 1.1,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(subtitle, style: text.bodySmall?.copyWith(color: AppColors.inkSub)),
                   ],
                 ),
               ),
               ?trailing,
             ],
           ),
-          if (actions != null) ...[const SizedBox(height: AppSpacing.sm), Row(children: actions!)],
+          if (actions != null) ...[
+            const SizedBox(height: 12),
+            Row(children: actions!),
+          ],
         ],
       ),
     );
   }
 }
 
-/// One alarm time of the day: "07:30 · Amlodipin, Vitamin B · ✓ Đã uống".
+/// One alarm time of the day: "07:30 · Amlodipin, Vitamin B · status".
 class _TimeRow extends StatelessWidget {
   const _TimeRow({required this.time, required this.slots, required this.onTap});
 
@@ -284,33 +614,60 @@ class _TimeRow extends StatelessWidget {
     // The worst status of the time decides the label: one unconfirmed medicine makes the row red.
     const order = ['MISSED', 'NOT_TAKEN', 'DUE', 'UPCOMING', 'SKIPPED', 'TAKEN'];
     final status = order.firstWhere((o) => slots.any((s) => s.status == o), orElse: () => slots.first.status);
-    final (icon, label, color, _) = statusStyle(status);
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 14),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 52,
-              child: Text(time, style: text.titleSmall?.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+    final (_, label, color, soft) = statusStyle(status);
+    final isMissed = status == 'MISSED';
+    final rowRadius = BorderRadius.circular(16);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Material(
+        color: isMissed ? AppColors.dangerSoft.withValues(alpha: 0.7) : Colors.transparent,
+        borderRadius: rowRadius,
+        child: InkWell(
+          borderRadius: rowRadius,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 52,
+                  child: Text(
+                    time,
+                    style: text.titleSmall?.copyWith(
+                      color: isMissed ? AppColors.danger : AppColors.ink,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    slots.map((s) => s.name).join(', '),
+                    style: text.bodyLarge,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                if (status == 'TAKEN')
+                  Semantics(
+                    label: label,
+                    excludeSemantics: true,
+                    child: Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(color: AppColors.okSoft, shape: BoxShape.circle),
+                      child: Icon(Icons.check_rounded, size: 16, color: AppColors.ok),
+                    ),
+                  )
+                else if (status == 'UPCOMING')
+                  Text('Sắp tới', style: text.labelMedium?.copyWith(color: AppColors.muted, fontWeight: FontWeight.w500))
+                else
+                  StatusPill(label: label, color: color, background: soft),
+              ],
             ),
-            Expanded(
-              child: Text(
-                slots.map((s) => s.name).join(', '),
-                style: text.bodyLarge,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Icon(icon, size: 16, color: color),
-            const SizedBox(width: 4),
-            Text(
-              status == 'UPCOMING' ? 'Sắp tới' : label,
-              style: text.labelMedium?.copyWith(color: status == 'UPCOMING' ? AppColors.muted : color),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -325,14 +682,29 @@ class _ExerciseRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final e = exercise;
-    final (icon, label, color) = e.look;
+    final (_, label, color) = e.look;
+    final bg = switch (e.status) {
+      'MISSED' => AppColors.warnSoft,
+      'DUE' => AppColors.primarySoft,
+      _ => AppColors.okSoft,
+    };
+
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
       child: Row(
         children: [
-          SizedBox(width: 52, child: Text(e.time, style: text.titleSmall)),
+          SizedBox(
+            width: 52,
+            child: Text(
+              e.time,
+              style: text.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
           Icon(Icons.directions_walk, size: 18, color: AppColors.ok),
-          const SizedBox(width: 4),
+          const SizedBox(width: 6),
           Expanded(
             child: Text(
               '${e.title}${e.durationMin == null ? '' : ' ${e.durationMin} phút'}',
@@ -341,9 +713,22 @@ class _ExerciseRow extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          Icon(icon, size: 16, color: color),
-          const SizedBox(width: 4),
-          Text(label, style: text.labelMedium?.copyWith(color: color)),
+          const SizedBox(width: AppSpacing.sm),
+          if (e.status == 'DONE')
+            Semantics(
+              label: label,
+              excludeSemantics: true,
+              child: Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(color: AppColors.okSoft, shape: BoxShape.circle),
+                child: Icon(Icons.check_rounded, size: 16, color: AppColors.ok),
+              ),
+            )
+          else if (e.status == 'UPCOMING')
+            Text('Sắp tới', style: text.labelMedium?.copyWith(color: AppColors.muted, fontWeight: FontWeight.w500))
+          else
+            StatusPill(label: label, color: color, background: bg),
         ],
       ),
     );
@@ -367,58 +752,60 @@ class DayDetails extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(child: Text(view.callName, style: text.titleLarge)),
-                    if (view.phone != null)
-                      FilledButton.tonalIcon(
-                        style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-                        onPressed: () => callNumber(view.phone!),
-                        icon: const Icon(Icons.phone),
-                        label: const Text('Gọi'),
+        SoftCard(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text(view.callName, style: text.titleLarge)),
+                  if (view.phone != null)
+                    FilledButton.tonalIcon(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        shape: const StadiumBorder(),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
                       ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Semantics(
-                  label: 'Đã uống $taken trên $total lần',
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                    child: LinearProgressIndicator(
-                      value: total == 0 ? 0 : taken / total,
-                      minHeight: 10,
-                      color: AppColors.ok,
-                      backgroundColor: AppColors.okSoft,
+                      onPressed: () => callNumber(view.phone!),
+                      icon: const Icon(Icons.phone, size: 18),
+                      label: const Text('Gọi'),
                     ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Semantics(
+                label: 'Đã uống $taken trên $total lần',
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  child: LinearProgressIndicator(
+                    value: total == 0 ? 0 : taken / total,
+                    minHeight: 10,
+                    color: AppColors.ok,
+                    backgroundColor: AppColors.okSoft,
                   ),
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                Text('Đã uống $taken/$total', style: text.titleMedium),
-                Wrap(
-                  spacing: AppSpacing.md,
-                  runSpacing: AppSpacing.xs,
-                  children: [
-                    if ((c['missed'] ?? 0) > 0) _Count('MISSED', c['missed']!),
-                    if ((c['notTaken'] ?? 0) > 0) _Count('NOT_TAKEN', c['notTaken']!),
-                    if ((c['due'] ?? 0) > 0) _Count('DUE', c['due']!),
-                    if ((c['upcoming'] ?? 0) > 0) _Count('UPCOMING', c['upcoming']!),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  view.missedLast7Days == 0
-                      ? '7 ngày qua: không có lần nào bị bỏ lỡ'
-                      : '7 ngày qua: ${view.missedLast7Days} lần chưa có xác nhận',
-                  style: text.bodyMedium?.copyWith(color: view.missedLast7Days == 0 ? AppColors.muted : AppColors.danger),
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text('Đã uống $taken/$total', style: text.titleMedium),
+              Wrap(
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  if ((c['missed'] ?? 0) > 0) _Count('MISSED', c['missed']!),
+                  if ((c['notTaken'] ?? 0) > 0) _Count('NOT_TAKEN', c['notTaken']!),
+                  if ((c['due'] ?? 0) > 0) _Count('DUE', c['due']!),
+                  if ((c['upcoming'] ?? 0) > 0) _Count('UPCOMING', c['upcoming']!),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                view.missedLast7Days == 0
+                    ? '7 ngày qua: không có lần nào bị bỏ lỡ'
+                    : '7 ngày qua: ${view.missedLast7Days} lần chưa có xác nhận',
+                style: text.bodyMedium?.copyWith(color: view.missedLast7Days == 0 ? AppColors.muted : AppColors.danger),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -428,11 +815,12 @@ class DayDetails extends StatelessWidget {
             padding: const EdgeInsets.only(top: AppSpacing.md, bottom: AppSpacing.xs),
             child: Row(
               children: [
-                Icon(Icons.access_time, color: AppColors.navy, size: 20),
+                Icon(Icons.access_time, color: AppColors.primary, size: 18),
                 const SizedBox(width: AppSpacing.xs),
                 Expanded(child: Text(e.key, style: text.titleMedium)),
                 if (e.value.where((s) => s.canMark).length > 1)
                   TextButton(
+                    style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
                     onPressed: () => onMark(e.key, e.value.where((s) => s.canMark).toList()),
                     child: const Text('Đánh dấu cả giờ này'),
                   ),
@@ -447,9 +835,15 @@ class DayDetails extends StatelessWidget {
             child: Text('Tập thể dục', style: text.titleMedium),
           ),
           for (final e in view.exercises)
-            Card(
+            SoftCard(
+              margin: const EdgeInsets.only(bottom: AppSpacing.sm),
               child: ListTile(
-                leading: Icon(Icons.directions_walk, color: AppColors.ok),
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(color: AppColors.okSoft, borderRadius: BorderRadius.circular(AppRadius.sm)),
+                  child: Icon(Icons.directions_walk, color: AppColors.ok),
+                ),
                 title: Text('${e.time} · ${e.title}${e.durationMin == null ? '' : ' (${e.durationMin} phút)'}'),
                 subtitle: Row(
                   children: [
@@ -505,52 +899,64 @@ class SlotCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final (icon, label, color, soft) = statusStyle(slot.status);
+    final (_, label, color, soft) = statusStyle(slot.status);
     final details = [slot.answeredBy, slot.checkText].whereType<String>().join(' · ');
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.sm),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            slot.imageUrl == null ? const NoMedPhoto(size: 56) : RemoteMedPhoto(url: slot.imageUrl!, size: 56),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(slot.name, style: text.titleSmall),
-                  if (slot.dosage != null || slot.description != null)
-                    Text([slot.dosage, slot.description].whereType<String>().join(' · '), style: text.bodySmall),
-                  const SizedBox(height: AppSpacing.xs),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
-                    decoration: BoxDecoration(color: soft, borderRadius: BorderRadius.circular(AppRadius.sm)),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(icon, size: 16, color: color),
-                        const SizedBox(width: AppSpacing.xs),
-                        Text(label, style: text.labelMedium?.copyWith(color: color)),
-                      ],
-                    ),
-                  ),
-                  if (details.isNotEmpty) Text(details, style: text.bodySmall?.copyWith(color: AppColors.muted)),
-                ],
+    return SoftCard(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              slot.imageUrl == null ? const NoMedPhoto(size: 56) : RemoteMedPhoto(url: slot.imageUrl!, size: 56),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(slot.name, style: text.titleSmall),
+                    if (slot.dosage != null || slot.description != null)
+                      Text([slot.dosage, slot.description].whereType<String>().join(' · '), style: text.bodySmall),
+                    const SizedBox(height: 6),
+                    StatusPill(label: label, color: color, background: soft),
+                    if (details.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(details, style: text.bodySmall?.copyWith(color: AppColors.muted)),
+                    ],
+                  ],
+                ),
               ),
+            ],
+          ),
+          if (slot.canMark || slot.canUndo) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerRight,
+              child: slot.canMark
+                  ? OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                        shape: const StadiumBorder(),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                      ),
+                      onPressed: onMark,
+                      icon: const Icon(Icons.check, size: 18),
+                      label: const Text('Đánh dấu'),
+                    )
+                  : TextButton.icon(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                      ),
+                      onPressed: onUndo,
+                      icon: const Icon(Icons.undo, size: 18),
+                      label: const Text('Hoàn tác'),
+                    ),
             ),
-            if (slot.canMark)
-              OutlinedButton.icon(
-                // The theme's full-width minimum would make a button inside a Row infinitely wide.
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-                onPressed: onMark,
-                icon: const Icon(Icons.check, size: 18),
-                label: const Text('Đánh dấu'),
-              )
-            else if (slot.canUndo)
-              TextButton.icon(onPressed: onUndo, icon: const Icon(Icons.undo, size: 18), label: const Text('Hoàn tác')),
           ],
-        ),
+        ],
       ),
     );
   }
