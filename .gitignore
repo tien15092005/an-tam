@@ -38,3 +38,6 @@ key.properties
 
 # Screenshots rendered by app/tool/screens_test.dart (regenerate any time)
 app/tool/shots/*.png
+
+# Built app for installing on phones (rebuild with flutter build apk)
+*.apk
