@@ -223,12 +223,20 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
           children: [
             Row(
               children: [
+                // "Thuốc" alone on the first line so a long name never gets cut; whose medicines below.
                 Expanded(
-                  child: Text(
-                    elder == null ? 'Thuốc' : 'Thuốc của $elderName',
-                    style: text.headlineSmall?.copyWith(fontSize: 24),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Thuốc', style: text.headlineSmall?.copyWith(fontSize: 24)),
+                      if (elder != null)
+                        Text(
+                          'của $elderName',
+                          style: text.bodyMedium?.copyWith(color: AppColors.muted),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                    ],
                   ),
                 ),
                 if (elder != null) ...[

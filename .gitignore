@@ -35,3 +35,6 @@ backups/
 
 # Android release signing (team leader only)
 key.properties
+
+# Screenshots rendered by app/tool/screens_test.dart (regenerate any time)
+app/tool/shots/*.png
