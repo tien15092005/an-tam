@@ -317,26 +317,59 @@ class GroupMembersView extends ConsumerWidget {
 
 typedef _ElderFormData = ({String callName, String? phone, int? birthYear, String? healthNote});
 
-Future<_ElderFormData?> _showElderDialog(BuildContext context, {GroupMember? existing}) {
-  final formKey = GlobalKey<FormState>();
-  final nameCtrl = TextEditingController(text: existing?.displayName ?? '');
-  final phoneCtrl = TextEditingController(text: existing?.phone ?? '');
-  final yearCtrl = TextEditingController(text: existing?.birthYear?.toString() ?? '');
-  final noteCtrl = TextEditingController(text: existing?.healthNote ?? '');
-  final editing = existing != null;
+Future<_ElderFormData?> _showElderDialog(BuildContext context, {GroupMember? existing}) =>
+    showDialog<_ElderFormData>(
+      context: context,
+      builder: (_) => _ElderDialog(existing: existing),
+    );
 
-  return showDialog<_ElderFormData>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
+class _ElderDialog extends StatefulWidget {
+  const _ElderDialog({this.existing});
+
+  final GroupMember? existing;
+
+  @override
+  State<_ElderDialog> createState() => _ElderDialogState();
+}
+
+class _ElderDialogState extends State<_ElderDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _phoneCtrl;
+  late final TextEditingController _yearCtrl;
+  late final TextEditingController _noteCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.existing?.displayName ?? '');
+    _phoneCtrl = TextEditingController(text: widget.existing?.phone ?? '');
+    _yearCtrl = TextEditingController(text: widget.existing?.birthYear?.toString() ?? '');
+    _noteCtrl = TextEditingController(text: widget.existing?.healthNote ?? '');
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _phoneCtrl.dispose();
+    _yearCtrl.dispose();
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final editing = widget.existing != null;
+    return AlertDialog(
       title: Text(editing ? 'Sửa thông tin bố / mẹ' : 'Thêm bố / mẹ'),
       content: SingleChildScrollView(
         child: Form(
-          key: formKey,
+          key: _formKey,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextFormField(
-                controller: nameCtrl,
+                controller: _nameCtrl,
                 autofocus: !editing,
                 maxLength: 60,
                 textCapitalization: TextCapitalization.words,
@@ -345,7 +378,7 @@ Future<_ElderFormData?> _showElderDialog(BuildContext context, {GroupMember? exi
               ),
               const SizedBox(height: AppSpacing.sm),
               TextFormField(
-                controller: phoneCtrl,
+                controller: _phoneCtrl,
                 maxLength: 20,
                 keyboardType: TextInputType.phone,
                 decoration: const InputDecoration(
@@ -356,7 +389,7 @@ Future<_ElderFormData?> _showElderDialog(BuildContext context, {GroupMember? exi
               ),
               const SizedBox(height: AppSpacing.sm),
               TextFormField(
-                controller: yearCtrl,
+                controller: _yearCtrl,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
                   labelText: 'Năm sinh (không bắt buộc)',
@@ -372,7 +405,7 @@ Future<_ElderFormData?> _showElderDialog(BuildContext context, {GroupMember? exi
               ),
               const SizedBox(height: AppSpacing.sm),
               TextFormField(
-                controller: noteCtrl,
+                controller: _noteCtrl,
                 maxLength: 500,
                 maxLines: 2,
                 textCapitalization: TextCapitalization.sentences,
@@ -387,15 +420,15 @@ Future<_ElderFormData?> _showElderDialog(BuildContext context, {GroupMember? exi
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Hủy')),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Hủy')),
         FilledButton(
           onPressed: () {
-            if (!formKey.currentState!.validate()) return;
-            final rawYear = yearCtrl.text.trim();
-            final rawPhone = phoneCtrl.text.trim();
-            final rawNote = noteCtrl.text.trim();
-            Navigator.pop<_ElderFormData>(dialogContext, (
-              callName: nameCtrl.text.trim(),
+            if (!_formKey.currentState!.validate()) return;
+            final rawYear = _yearCtrl.text.trim();
+            final rawPhone = _phoneCtrl.text.trim();
+            final rawNote = _noteCtrl.text.trim();
+            Navigator.pop<_ElderFormData>(context, (
+              callName: _nameCtrl.text.trim(),
               phone: rawPhone.isEmpty ? null : rawPhone,
               birthYear: rawYear.isEmpty ? null : int.parse(rawYear),
               healthNote: rawNote.isEmpty ? null : rawNote,
@@ -404,13 +437,8 @@ Future<_ElderFormData?> _showElderDialog(BuildContext context, {GroupMember? exi
           child: Text(editing ? 'Lưu' : 'Thêm'),
         ),
       ],
-    ),
-  ).whenComplete(() {
-    nameCtrl.dispose();
-    phoneCtrl.dispose();
-    yearCtrl.dispose();
-    noteCtrl.dispose();
-  });
+    );
+  }
 }
 
 /// Leaving needs care: the one who sets medicines must hand over first, and the last child deletes the family.

@@ -302,58 +302,86 @@ class FamilyTab extends ConsumerWidget {
   }
 }
 
-Future<({String displayName, String? phone})?> _showEditProfileDialog(BuildContext context, {required Me me}) {
-  final formKey = GlobalKey<FormState>();
-  final nameCtrl = TextEditingController(text: me.displayName);
-  final phoneCtrl = TextEditingController(text: me.phone ?? '');
-  return showDialog<({String displayName, String? phone})>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('Sửa tên & SĐT'),
-      content: SingleChildScrollView(
-        child: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                controller: nameCtrl,
-                maxLength: 100,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(labelText: 'Tên hiển thị *', counterText: ''),
-                validator: (v) => (v == null || v.trim().isEmpty) ? 'Nhập tên hiển thị' : null,
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              TextFormField(
-                controller: phoneCtrl,
-                maxLength: 20,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
-                  labelText: 'Số điện thoại',
-                  hintText: 'Để bố mẹ bấm "Gọi cho con"',
-                  counterText: '',
+Future<({String displayName, String? phone})?> _showEditProfileDialog(BuildContext context, {required Me me}) =>
+    showDialog<({String displayName, String? phone})>(
+      context: context,
+      builder: (_) => _EditProfileDialog(me: me),
+    );
+
+class _EditProfileDialog extends StatefulWidget {
+  const _EditProfileDialog({required this.me});
+
+  final Me me;
+
+  @override
+  State<_EditProfileDialog> createState() => _EditProfileDialogState();
+}
+
+class _EditProfileDialogState extends State<_EditProfileDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _phoneCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.me.displayName);
+    _phoneCtrl = TextEditingController(text: widget.me.phone ?? '');
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _phoneCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Sửa tên & SĐT'),
+        content: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: _nameCtrl,
+                  maxLength: 100,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(labelText: 'Tên hiển thị *', counterText: ''),
+                  validator: (v) => (v == null || v.trim().isEmpty) ? 'Nhập tên hiển thị' : null,
                 ),
-              ),
-            ],
+                const SizedBox(height: AppSpacing.sm),
+                TextFormField(
+                  controller: _phoneCtrl,
+                  maxLength: 20,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'Số điện thoại',
+                    hintText: 'Để bố mẹ bấm "Gọi cho con"',
+                    counterText: '',
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Hủy')),
-        FilledButton(
-          onPressed: () {
-            if (!formKey.currentState!.validate()) return;
-            final rawPhone = phoneCtrl.text.trim();
-            Navigator.pop(dialogContext, (displayName: nameCtrl.text.trim(), phone: rawPhone.isEmpty ? null : rawPhone));
-          },
-          child: const Text('Lưu'),
-        ),
-      ],
-    ),
-  ).whenComplete(() {
-    nameCtrl.dispose();
-    phoneCtrl.dispose();
-  });
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Hủy')),
+          FilledButton(
+            onPressed: () {
+              if (!_formKey.currentState!.validate()) return;
+              final rawPhone = _phoneCtrl.text.trim();
+              Navigator.pop(
+                context,
+                (displayName: _nameCtrl.text.trim(), phone: rawPhone.isEmpty ? null : rawPhone),
+              );
+            },
+            child: const Text('Lưu'),
+          ),
+        ],
+      );
 }
 
 Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
