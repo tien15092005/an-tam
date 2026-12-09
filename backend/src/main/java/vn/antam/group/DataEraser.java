@@ -37,7 +37,13 @@ public class DataEraser {
 
     /** One parent: their profile, account, phone sessions, medicines, exercises and the history about them. */
     public void eraseElder(Long groupId, Long elderId, Instant now) {
+        eraseElder(groupId, elderId, elderId, now);
+    }
+
+    /** One parent: their profile, account, phone sessions, medicines, exercises and the history about them. */
+    public void eraseElder(Long groupId, Long elderId, Long resolvedBy, Instant now) {
         Timestamp ts = Timestamp.from(now);
+        Long resolver = resolvedBy != null ? resolvedBy : elderId;
         String callName = jdbc.query("SELECT call_name FROM elder_profiles WHERE user_id = ?",
                 rs -> rs.next() ? rs.getString(1) : null, elderId);
         jdbc.update("""
@@ -60,7 +66,17 @@ public class DataEraser {
         jdbc.update("UPDATE exercises SET active = false, title = ?, note = NULL WHERE elder_user_id = ?",
                 ERASED_EXERCISE, elderId);
         jdbc.update("UPDATE exercise_logs SET title_snapshot = ? WHERE elder_user_id = ?", ERASED_EXERCISE, elderId);
-        jdbc.update("UPDATE alerts SET medication_names = NULL WHERE elder_user_id = ?", elderId);
+        jdbc.update("""
+                UPDATE alerts
+                SET medication_names = NULL,
+                    resolved_at = COALESCE(resolved_at, ?),
+                    resolved_by = COALESCE(resolved_by, ?)
+                WHERE elder_user_id = ?
+                """, ts, resolver, elderId);
+        jdbc.update("""
+                UPDATE invites SET expires_at = ?
+                WHERE kind = 'ELDER_DEVICE' AND elder_user_id = ? AND used_at IS NULL AND expires_at > ?
+                """, ts, elderId, ts);
         jdbc.update("""
                 UPDATE elder_profiles SET call_name = ?, phone = NULL, health_note = NULL, birth_year = NULL
                 WHERE user_id = ?
@@ -87,7 +103,12 @@ public class DataEraser {
 
     /** The whole family is gone: every parent in it, plus all its push texts and change history. */
     public void eraseGroup(Long groupId, List<Long> elderIds, Instant now) {
-        for (Long elderId : elderIds) eraseElder(groupId, elderId, now);
+        eraseGroup(groupId, elderIds, null, now);
+    }
+
+    /** The whole family is gone: every parent in it, plus all its push texts and change history. */
+    public void eraseGroup(Long groupId, List<Long> elderIds, Long resolvedBy, Instant now) {
+        for (Long elderId : elderIds) eraseElder(groupId, elderId, resolvedBy, now);
         jdbc.update("DELETE FROM notification_outbox WHERE group_id = ?", groupId);
         jdbc.update("UPDATE audit_logs SET changes = NULL WHERE group_id = ?", groupId);
     }

@@ -125,12 +125,16 @@ public class MedicationService {
                 && doseLogs.existsByMedicationId(current.getId());
         Medication result;
         if (newVersion) {
+            LocalDate nextStart = f.startDate().isBefore(today) ? today : f.startDate();
+            if (f.endDate() != null && f.endDate().isBefore(nextStart)) {
+                throw ApiException.badRequest("validation", "Ngày kết thúc phải sau ngày bắt đầu.");
+            }
             current.closeBefore(today);
             current.touch(userId, now);
             Medication next = new Medication(groupId, current.getElderUserId(), current.getSeriesId(), userId, now);
             MedicationFields fromToday = new MedicationFields(f.name(), f.strength(), f.dosage(), f.note(), f.shape(),
                     f.color(), f.imprint(), f.pillDescription(), f.times(), f.daysOfWeekMask(),
-                    f.startDate().isBefore(today) ? today : f.startDate(), f.endDate(), current.getSource());
+                    nextStart, f.endDate(), current.getSource());
             next.apply(fromToday);
             medications.save(next);
             images.findByMedicationIdAndDeletedAtIsNullOrderBySortOrder(current.getId()).forEach(i -> i.moveTo(next.getId()));

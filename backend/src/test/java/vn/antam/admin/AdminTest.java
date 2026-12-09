@@ -1,7 +1,10 @@
 package vn.antam.admin;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -24,6 +27,7 @@ class AdminTest extends IntegrationTest {
 
     @Autowired UserRepository users;
     @Autowired PasswordEncoder encoder;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     Account admin;
     Account owner;
@@ -91,5 +95,26 @@ class AdminTest extends IntegrationTest {
         String email = users.findById(owner.id()).orElseThrow().getEmail();
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"" + email + "\",\"password\":\"matkhau123\"}")).andExpect(status().isOk());
+    }
+
+    @Test
+    void disablingPurgesDevicesAndPendingOutboxAndDeletedAccountsCannotBeEnabled() throws Exception {
+        Account member = registerCaregiver("Anh Nam");
+        mvc.perform(json(as(member, put("/api/me/device")), "{\"fcmToken\":\"admin-tok-" + member.id() + "\",\"platform\":\"ANDROID\"}"))
+                .andExpect(status().isNoContent());
+        jdbc.update("INSERT INTO notification_outbox (dedupe_key, user_id, kind, title, body, urgent, status, created_at) "
+                + "VALUES (?, ?, 'ALERT', 't', 'b', true, 'PENDING', now())", "admin-pending-" + member.id(), member.id());
+
+        mvc.perform(as(admin, post("/api/admin/users/" + member.id() + "/disable"))).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM devices WHERE user_id = ?", Integer.class, member.id())).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM notification_outbox WHERE user_id = ? AND status = 'PENDING'",
+                Integer.class, member.id())).isZero();
+
+        // Deleted/anonymized caregiver cannot be re-enabled (409 instead of V7 CHECK 500).
+        Account doomed = registerCaregiver("Nguoi Xoa");
+        mvc.perform(as(doomed, delete("/api/me?confirm=true"))).andExpect(status().isNoContent());
+        mvc.perform(as(admin, post("/api/admin/users/" + doomed.id() + "/enable")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("account_deleted"));
     }
 }

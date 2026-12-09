@@ -55,6 +55,14 @@ public class Notifier {
         }
     }
 
+    static final int MAX_TITLE = 200;
+    static final int MAX_BODY = 500;
+
+    static String truncate(String value, int max) {
+        if (value == null || value.length() <= max) return value;
+        return max <= 3 ? value.substring(0, max) : value.substring(0, max - 3) + "...";
+    }
+
     public void toUser(Long userId, Kind kind, Long groupId, Long refId, String dedupeKey, String title, String body,
                        boolean urgent) {
         Instant now = clock.instant();
@@ -62,6 +70,7 @@ public class Notifier {
                 INSERT INTO notification_outbox (dedupe_key, user_id, kind, group_id, ref_id, title, body, urgent, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (dedupe_key) DO NOTHING
-                """, dedupeKey, userId, kind.name(), groupId, refId, title, body, urgent, Timestamp.from(now));
+                """, dedupeKey, userId, kind.name(), groupId, refId, truncate(title, MAX_TITLE), truncate(body, MAX_BODY),
+                urgent, Timestamp.from(now));
     }
 }

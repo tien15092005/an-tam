@@ -100,6 +100,7 @@ class ElderSchedule {
     required this.callName,
     required this.version,
     required this.meds,
+    this.groupId,
     this.lastSynced,
     this.offline = false,
     this.logs = const {},
@@ -113,7 +114,11 @@ class ElderSchedule {
   final String callName;
   final int version;
   final List<ElderMed> meds;
+  final int? groupId;
   final DateTime? lastSynced;
+
+  /// True once a schedule has been synced at least once (even if all meds were later deleted).
+  bool get isLoaded => version >= 0 || lastSynced != null;
 
   /// True when the last attempt to reach the server failed and this is the saved copy.
   final bool offline;
@@ -138,6 +143,7 @@ class ElderSchedule {
       callName: callName,
       version: version,
       meds: meds,
+      groupId: groupId,
       lastSynced: lastSynced,
       offline: offline ?? this.offline,
       logs: logs ?? this.logs,
@@ -271,6 +277,25 @@ List<int> answeredAlarmIds(ElderSchedule s, DateTime now) {
           s.exercisesAt(m).every((e) => s.exercisesDone.contains(exerciseKey(e.id, m))))
         alarmIdForMinute(m),
   ]..sort();
+}
+
+/// Follow-up alarms (snoozes or automatic repeats with ids < [scheduleIdBase]) whose decoded slot
+/// minute no longer has any remaining due medication or exercise in [s] (e.g. deleted, rescheduled,
+/// ended, or already answered).
+List<int> ghostFollowUpAlarmIds(ElderSchedule s, Iterable<int> scheduledIds) {
+  if (!s.isLoaded) return const [];
+  final out = <int>[];
+  for (final id in scheduledIds) {
+    if (id >= scheduleIdBase) continue;
+    final minute = doseMinuteOf(id);
+    if (minute == null) continue;
+    final hasDueMed = s.medsAt(minute).any((m) => !s.logs.containsKey(doseKey(m.id, minute)));
+    final hasDueExercise = s.exercisesAt(minute).any((e) => !s.exercisesDone.contains(exerciseKey(e.id, minute)));
+    if (!hasDueMed && !hasDueExercise) {
+      out.add(id);
+    }
+  }
+  return out..sort();
 }
 
 /// Doses from earlier today that still wait for the elder's answer (the alarm went quiet), oldest first.

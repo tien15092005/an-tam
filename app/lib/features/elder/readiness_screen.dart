@@ -5,6 +5,8 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../reminder/alarm_channel.dart';
 import '../../reminder/schedule_sync.dart';
+import '../auth/session.dart';
+import '../groups/code_dialog.dart';
 
 /// Re-read every time the screen is shown or the user comes back from Android settings.
 final readinessProvider = FutureProvider.autoDispose<AlarmReadiness>((ref) => AlarmChannel.readiness());
@@ -32,6 +34,25 @@ class _ReadinessScreenState extends ConsumerState<ReadinessScreen> {
   void dispose() {
     _lifecycle.dispose();
     super.dispose();
+  }
+
+  Future<void> _guardedLogout() async {
+    final step1 = await confirm(
+      context,
+      title: 'Đăng xuất máy này?',
+      message: 'Nếu đăng xuất, máy sẽ NGỪNG TẤT CẢ báo thức nhắc uống thuốc và tập thể dục. '
+          'Chỉ nên dùng khi có người con hỗ trợ ghép lại máy.',
+      action: 'Tiếp tục',
+    );
+    if (!step1 || !mounted) return;
+    final step2 = await confirm(
+      context,
+      title: 'Xác nhận lần cuối',
+      message: 'Tất cả lịch nhắc trên máy sẽ bị xóa và cần mã ghép mới từ máy của con. Bạn chắc chắn muốn đăng xuất?',
+      action: 'Đăng xuất ngay',
+    );
+    if (!step2 || !mounted) return;
+    await ref.read(sessionProvider.notifier).logout(); // also clears schedule and alarms
   }
 
   @override
@@ -159,6 +180,31 @@ class _ReadinessScreenState extends ConsumerState<ReadinessScreen> {
                           '4. Cài đặt → Quản lý chung → Ngôn ngữ và bàn phím → Chuyển văn bản thành giọng nói: chọn giọng tiếng Việt '
                           '(Google), tải dữ liệu giọng nếu được hỏi.',
                           style: text.bodyLarge,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: Text('Cài đặt tài khoản (dành cho con)', style: text.titleMedium),
+                      childrenPadding: const EdgeInsets.only(bottom: AppSpacing.md),
+                      children: [
+                        Text(
+                          'Đăng xuất sẽ xóa lịch lưu trên máy và ngừng toàn bộ báo thức nhắc thuốc.',
+                          style: text.bodyMedium?.copyWith(color: AppColors.muted),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.danger,
+                              side: BorderSide(color: AppColors.danger.withValues(alpha: 0.4)),
+                            ),
+                            onPressed: _guardedLogout,
+                            icon: const Icon(Icons.logout_rounded),
+                            label: const Text('Đăng xuất máy này'),
+                          ),
                         ),
                       ],
                     ),

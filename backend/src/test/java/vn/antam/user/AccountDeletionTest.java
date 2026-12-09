@@ -88,6 +88,9 @@ class AccountDeletionTest extends IntegrationTest {
         mvc.perform(json(as(owner, post("/api/groups/" + groupId + "/elders/" + father + "/medications")),
                 "{\"name\":\"Metformin\",\"times\":[\"08:00\"]}")).andExpect(status().isCreated());
         Account fatherPhone = pairElder(pairingCode(owner, groupId, father));
+        mvc.perform(json(as(fatherPhone, post("/api/me/alerts")),
+                "{\"clientEventId\":\"" + java.util.UUID.randomUUID() + "\",\"kind\":\"UNWELL\"}")).andExpect(status().isOk());
+        String unusedCode = pairingCode(owner, groupId, father);
 
         mvc.perform(as(owner, delete("/api/groups/" + groupId + "/elders/" + father))).andExpect(status().isNoContent());
 
@@ -97,6 +100,12 @@ class AccountDeletionTest extends IntegrationTest {
                 .isEqualTo("Người dùng đã xóa");
         assertThat(jdbc.queryForList("SELECT name FROM medications WHERE elder_user_id = ?", String.class, father))
                 .containsOnly("Thuốc đã xóa");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM alerts WHERE elder_user_id = ? AND resolved_at IS NULL",
+                Integer.class, father)).isZero();
+        assertThat(jdbc.queryForObject("SELECT resolved_by FROM alerts WHERE elder_user_id = ? LIMIT 1",
+                Long.class, father)).isEqualTo(owner.id());
+        mvc.perform(json(post("/api/auth/elder-pair"), "{\"code\":\"" + unusedCode + "\",\"deviceName\":\"T\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("invalid_code"));
         mvc.perform(post("/api/auth/refresh").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"refreshToken\":\"" + fatherPhone.refreshToken() + "\"}")).andExpect(status().isUnauthorized());
         // Someone outside the family cannot, and does not even learn that it exists.

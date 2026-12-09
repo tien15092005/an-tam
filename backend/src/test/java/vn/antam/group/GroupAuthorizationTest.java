@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -324,6 +325,49 @@ class GroupAuthorizationTest extends IntegrationTest {
         mvc.perform(json(post("/api/auth/register"),
                         "{\"email\":\"" + email + "\",\"password\":\"matkhau123\",\"displayName\":\"Trung\"}"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("email_taken"));
+    }
+
+    @Test
+    void transferringOwnershipWithoutUserIdReturnsBadRequest() throws Exception {
+        mvc.perform(json(as(owner, post("/api/groups/" + groupId + "/transfer-ownership")), "{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("validation"));
+    }
+
+    @Test
+    void caregiversCanUpdateOwnProfileAndEldersCannot() throws Exception {
+        mvc.perform(json(as(owner, patch("/api/me")), "{\"displayName\":\"  Chị Hoa Mới  \",\"phone\":\" 0987654321 \"}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(as(owner, get("/api/me")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.displayName").value("Chị Hoa Mới"))
+                .andExpect(jsonPath("$.phone").value("0987654321"));
+
+        // Blank/whitespace phone normalizes to null.
+        mvc.perform(json(as(owner, patch("/api/me")), "{\"displayName\":\"Chị Hoa\",\"phone\":\"   \"}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(as(owner, get("/api/me")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.displayName").value("Chị Hoa"))
+                .andExpect(jsonPath("$.phone").doesNotExist());
+
+        // Blank displayName rejected with 400.
+        mvc.perform(json(as(owner, patch("/api/me")), "{\"displayName\":\"   \",\"phone\":\"0900\"}"))
+                .andExpect(status().isBadRequest());
+
+        // Elder rejected with 403.
+        mvc.perform(json(as(elder, patch("/api/me")), "{\"displayName\":\"Bà Lan\",\"phone\":\"0900\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void pairingAReplacementElderPhoneForgetsOldDeviceTokens() throws Exception {
+        mvc.perform(json(as(elder, put("/api/me/device")), "{\"fcmToken\":\"old-elder-tok-" + elderId + "\",\"platform\":\"ANDROID\"}"))
+                .andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM devices WHERE user_id = ?", Integer.class, elderId)).isEqualTo(1);
+
+        pairElder(pairingCode(owner, groupId, elderId));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM devices WHERE user_id = ?", Integer.class, elderId)).isZero();
     }
 
     private org.springframework.test.web.servlet.ResultActions refresh(String refreshToken) throws Exception {

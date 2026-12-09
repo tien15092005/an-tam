@@ -23,6 +23,57 @@ void main() {
     }
   });
 
+  test('multiline value-less PII headers drop both header and following value line', () {
+    const text = 'ĐƠN THUỐC\n'
+        'Họ và tên:\n'
+        'NGUYỄN VĂN AN\n'
+        'Địa chỉ:\n'
+        '12 Lê Lợi, Q1\n'
+        '1. Amlodipin 5mg 30 viên\n'
+        'Sáng 1 viên';
+    final r = removePersonalLines(text);
+    expect(r.text, isNot(contains('Họ và tên')));
+    expect(r.text, isNot(contains('NGUYỄN VĂN AN')));
+    expect(r.text, isNot(contains('Địa chỉ')));
+    expect(r.text, isNot(contains('12 Lê Lợi')));
+    expect(r.text, contains('1. Amlodipin 5mg 30 viên'));
+    expect(r.text, contains('Sáng 1 viên'));
+    expect(r.removed, 4);
+  });
+
+  test('consecutive value-less headers still drop the value after the second header', () {
+    const text = 'Họ và tên:\nĐịa chỉ:\n12 Lê Lợi\n1. Metformin 500mg';
+    final r = removePersonalLines(text);
+    expect(r.text, isNot(contains('12 Lê Lợi')));
+    expect(r.text, contains('1. Metformin 500mg'));
+    expect(r.removed, 3);
+  });
+
+  test('empty PII header directly above a medicine line preserves the medicine line', () {
+    const text = 'Chẩn đoán:\n1. Losartan 50mg 30 viên\n\nHọ và tên:\n\nNGUYỄN VĂN AN\n2. Amlodipin 5mg';
+    final r = removePersonalLines(text);
+    expect(r.text, contains('1. Losartan 50mg 30 viên'));
+    expect(r.text, isNot(contains('NGUYỄN VĂN AN')));
+    expect(r.text, contains('2. Amlodipin 5mg'));
+    expect(r.removed, 3);
+  });
+
+  test('common Vietnamese PII labels are detected even mid-line', () {
+    final samples = [
+      'Phòng khám nội - BN: Trần Văn B',
+      'Đối tượng Mã BHYT DN47901234',
+      'Thanh toán BHYT 80%',
+      'Liên hệ Số ĐT: 091234',
+      'Liên hệ SĐT: 091234',
+      'Tăng huyết áp (ICD: I10)',
+      'Khoa Tim mạch - BS. Lê Thị C',
+      'Người kê đơn: Bác sĩ Phạm Văn D',
+    ];
+    for (final line in samples) {
+      expect(isPersonalLine(line), isTrue, reason: line);
+    }
+  });
+
   test('a suggestion keeps empty what the paper does not say', () {
     final item = ParsedItem.fromJson({
       'name': 'Atorvastatin', 'strength': '10mg', 'dosage': null, 'times': [], 'days': null, 'quantity': 30,

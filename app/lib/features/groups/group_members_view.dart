@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/section_label.dart';
 import '../../core/theme/tokens.dart';
+import '../caregiver/today_api.dart';
 import 'code_dialog.dart';
 import 'groups_api.dart';
 
@@ -23,6 +24,7 @@ class GroupMembersView extends ConsumerWidget {
       await action();
       ref.invalidate(groupDetailProvider(group.id));
       ref.invalidate(meProvider);
+      ref.invalidate(dayViewProvider);
       if (done != null && context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
     } catch (e) {
       if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeNetworkError(e))));
@@ -60,6 +62,11 @@ class GroupMembersView extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text('Sửa thông tin (tên, SĐT, năm sinh)'),
+                onTap: () => Navigator.pop(sheet, 'edit'),
+              ),
+              ListTile(
                 leading: const Icon(Icons.phonelink_setup),
                 title: const Text('Lấy mã ghép máy'),
                 onTap: () => Navigator.pop(sheet, 'code'),
@@ -84,6 +91,25 @@ class GroupMembersView extends ConsumerWidget {
         ),
       );
       if (v == null || !context.mounted) return;
+      if (v == 'edit') {
+        final edited = await _showElderDialog(context, existing: e);
+        if (edited == null || !context.mounted) return;
+        await _run(
+          context,
+          ref,
+          () => api.updateElder(
+            group.id,
+            e.userId,
+            callName: edited.callName,
+            birthYear: edited.birthYear,
+            phone: edited.phone,
+            healthNote: edited.healthNote,
+            timezone: e.timezone,
+          ),
+          done: 'Đã cập nhật thông tin ${edited.callName}',
+        );
+        return;
+      }
       if (v == 'code') return showPairingCode(e);
       if (v == 'meds') {
         context.push('/groups/${group.id}/elders/${e.userId}/medications');
@@ -223,14 +249,20 @@ class GroupMembersView extends ConsumerWidget {
                     icon: const Icon(Icons.add, size: 20),
                     label: const Text('Thêm bố hoặc mẹ'),
                     onPressed: () async {
-                      final name = await promptText(
-                        context,
-                        title: 'Thêm bố / mẹ',
-                        label: 'Tên gọi, ví dụ: Bà Lan',
-                        action: 'Thêm',
-                      );
-                      if (name != null && context.mounted) {
-                        await _run(context, ref, () => api.addElder(group.id, callName: name), done: 'Đã thêm $name');
+                      final added = await _showElderDialog(context);
+                      if (added != null && context.mounted) {
+                        await _run(
+                          context,
+                          ref,
+                          () => api.addElder(
+                            group.id,
+                            callName: added.callName,
+                            birthYear: added.birthYear,
+                            phone: added.phone,
+                            healthNote: added.healthNote,
+                          ),
+                          done: 'Đã thêm ${added.callName}',
+                        );
                       }
                     },
                   ),
@@ -281,6 +313,104 @@ class GroupMembersView extends ConsumerWidget {
         ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children)
         : ListView(padding: const EdgeInsets.all(AppSpacing.md), children: children);
   }
+}
+
+typedef _ElderFormData = ({String callName, String? phone, int? birthYear, String? healthNote});
+
+Future<_ElderFormData?> _showElderDialog(BuildContext context, {GroupMember? existing}) {
+  final formKey = GlobalKey<FormState>();
+  final nameCtrl = TextEditingController(text: existing?.displayName ?? '');
+  final phoneCtrl = TextEditingController(text: existing?.phone ?? '');
+  final yearCtrl = TextEditingController(text: existing?.birthYear?.toString() ?? '');
+  final noteCtrl = TextEditingController(text: existing?.healthNote ?? '');
+  final editing = existing != null;
+
+  return showDialog<_ElderFormData>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(editing ? 'Sửa thông tin bố / mẹ' : 'Thêm bố / mẹ'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: nameCtrl,
+                autofocus: !editing,
+                maxLength: 60,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Tên gọi *', hintText: 'Ví dụ: Bà Lan', counterText: ''),
+                validator: (v) => (v == null || v.trim().isEmpty) ? 'Nhập tên gọi' : null,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextFormField(
+                controller: phoneCtrl,
+                maxLength: 20,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Số điện thoại (không bắt buộc)',
+                  hintText: 'Để gọi nhanh từ mục Hôm nay',
+                  counterText: '',
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextFormField(
+                controller: yearCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Năm sinh (không bắt buộc)',
+                  hintText: 'Ví dụ: 1952',
+                ),
+                validator: (v) {
+                  final raw = v?.trim() ?? '';
+                  if (raw.isEmpty) return null;
+                  final y = int.tryParse(raw);
+                  if (y == null || y < 1900 || y > 2100) return 'Năm sinh không hợp lệ (1900–2100)';
+                  return null;
+                },
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextFormField(
+                controller: noteCtrl,
+                maxLength: 500,
+                maxLines: 2,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  labelText: 'Ghi chú sức khỏe (không bắt buộc)',
+                  hintText: 'Ví dụ: Cao huyết áp, dị ứng thuốc...',
+                  counterText: '',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Hủy')),
+        FilledButton(
+          onPressed: () {
+            if (!formKey.currentState!.validate()) return;
+            final rawYear = yearCtrl.text.trim();
+            final rawPhone = phoneCtrl.text.trim();
+            final rawNote = noteCtrl.text.trim();
+            Navigator.pop<_ElderFormData>(dialogContext, (
+              callName: nameCtrl.text.trim(),
+              phone: rawPhone.isEmpty ? null : rawPhone,
+              birthYear: rawYear.isEmpty ? null : int.parse(rawYear),
+              healthNote: rawNote.isEmpty ? null : rawNote,
+            ));
+          },
+          child: Text(editing ? 'Lưu' : 'Thêm'),
+        ),
+      ],
+    ),
+  ).whenComplete(() {
+    nameCtrl.dispose();
+    phoneCtrl.dispose();
+    yearCtrl.dispose();
+    noteCtrl.dispose();
+  });
 }
 
 /// Leaving needs care: the one who sets medicines must hand over first, and the last child deletes the family.

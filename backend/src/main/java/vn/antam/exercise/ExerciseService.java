@@ -143,7 +143,9 @@ public class ExerciseService {
                 .orElseThrow(() -> ApiException.notFound("lịch tập"));
         boolean scheduled = !ScheduleExpander.occurrences(List.of(e.getTimeOfDay()), e.getDaysOfWeek(), e.getStartDate(),
                 e.getEndDate(), r.scheduledDate(), r.scheduledDate()).isEmpty();
-        if (!scheduled) throw ApiException.badRequest("not_scheduled", "Hôm đó không có lịch tập này.");
+        if (!scheduled && !wasReplacedOnDate(e, r.scheduledDate())) {
+            throw ApiException.badRequest("not_scheduled", "Hôm đó không có lịch tập này.");
+        }
         var existing = logs.findByExerciseIdAndScheduledDate(e.getId(), r.scheduledDate());
         if (existing.isPresent()) return new ExerciseReportResult(existing.get().getId(), true);
         Instant now = clock.instant();
@@ -154,6 +156,18 @@ public class ExerciseService {
     }
 
     // ---- helpers
+
+    /**
+     * Matches CareService.report resilience: if the owner edited the exercise mid-day (closing this version
+     * yesterday and starting a newer version in the same series), an offline report for the closed version
+     * is still accepted as long as it would have been scheduled on that day.
+     */
+    private boolean wasReplacedOnDate(Exercise e, LocalDate date) {
+        if (e.getEndDate() == null || !date.isAfter(e.getEndDate())) return false;
+        boolean wouldHaveBeenDue = !ScheduleExpander.occurrences(List.of(e.getTimeOfDay()), e.getDaysOfWeek(),
+                e.getStartDate(), null, date, date).isEmpty();
+        return wouldHaveBeenDue && exercises.existsBySeriesIdAndStartDateAfter(e.getSeriesId(), e.getEndDate());
+    }
 
     private static String verb(String action) {
         if (action.endsWith("CREATED")) return "đã thêm";

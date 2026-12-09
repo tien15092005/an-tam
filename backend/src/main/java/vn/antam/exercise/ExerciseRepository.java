@@ -2,6 +2,7 @@ package vn.antam.exercise;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -23,4 +24,6 @@ public interface ExerciseRepository extends JpaRepository<Exercise, Long> {
             order by e.timeOfDay, e.title
             """)
     List<Exercise> overlapping(@Param("elder") Long elderUserId, @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    boolean existsBySeriesIdAndStartDateAfter(UUID seriesId, LocalDate date);
 }

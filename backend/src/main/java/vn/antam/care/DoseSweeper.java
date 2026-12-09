@@ -122,7 +122,7 @@ public class DoseSweeper {
                     ON CONFLICT (elder_user_id, scheduled_date, scheduled_time) WHERE kind = 'NOT_CONFIRMED' DO NOTHING
                     RETURNING id
                     """, Long.class, elder.getGroupId(), elder.getUserId(), list.size() == 1 ? list.getFirst().getId() : null,
-                    names.length() > 400 ? names.substring(0, 400) : names, Date.valueOf(e.getKey().toLocalDate()),
+                    Alert.truncateMedicationNames(names), Date.valueOf(e.getKey().toLocalDate()),
                     Time.valueOf(e.getKey().toLocalTime()), Timestamp.from(now));
             for (Long id : ids) {
                 created.add(id);

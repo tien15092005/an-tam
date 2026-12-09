@@ -145,18 +145,44 @@ class FamilyTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(meProvider).value;
     final text = Theme.of(context).textTheme;
-    final others = (me?.groups.length ?? 1) > 1;
     final events = (ref.watch(accountEventsProvider).value ?? const [])
         .where((e) => DateTime.now().difference(e.at) < const Duration(days: 7))
         .toList();
 
+    Future<void> editMyProfile() async {
+      if (me == null) return;
+      final edited = await _showEditProfileDialog(context, me: me);
+      if (edited == null || !context.mounted) return;
+      try {
+        await ref.read(groupsApiProvider).updateMe(displayName: edited.displayName, phone: edited.phone);
+        ref.invalidate(meProvider);
+        ref.invalidate(groupDetailProvider(group.id));
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã cập nhật tên và số điện thoại')));
+        }
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeNetworkError(e))));
+        }
+      }
+    }
+
     final settingsTiles = <Widget>[
-      if (others)
+      if (me != null)
         ListTile(
-          title: const Text('Gia đình khác'),
+          title: const Text('Sửa tên & SĐT'),
+          subtitle: Text(
+            (me.phone == null || me.phone!.isEmpty) ? 'Thêm SĐT để bố mẹ gọi nhanh cho bạn' : me.phone!,
+            style: text.bodySmall?.copyWith(color: AppColors.muted),
+          ),
           trailing: Icon(Icons.chevron_right, color: AppColors.muted),
-          onTap: () => context.push('/groups'),
+          onTap: editMyProfile,
         ),
+      ListTile(
+        title: const Text('Gia đình khác / Thêm gia đình'),
+        trailing: Icon(Icons.chevron_right, color: AppColors.muted),
+        onTap: () => context.push('/groups'),
+      ),
       ListTile(
         title: const Text('Đổi mật khẩu'),
         trailing: Icon(Icons.chevron_right, color: AppColors.muted),
@@ -196,6 +222,7 @@ class FamilyTab extends ConsumerWidget {
         if (me != null) ...[
           SoftCard(
             padding: const EdgeInsets.all(AppSpacing.md),
+            onTap: editMyProfile,
             child: Row(
               children: [
                 InitialAvatar(me.displayName, size: 48, userProfile: true),
@@ -212,13 +239,18 @@ class FamilyTab extends ConsumerWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        group.name,
+                        [group.name, if (me.phone != null && me.phone!.isNotEmpty) me.phone!].join(' · '),
                         style: text.bodySmall?.copyWith(color: AppColors.muted),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
+                ),
+                IconButton(
+                  tooltip: 'Sửa tên & SĐT',
+                  icon: Icon(Icons.edit_outlined, color: AppColors.muted),
+                  onPressed: editMyProfile,
                 ),
               ],
             ),
@@ -268,6 +300,60 @@ class FamilyTab extends ConsumerWidget {
       ],
     );
   }
+}
+
+Future<({String displayName, String? phone})?> _showEditProfileDialog(BuildContext context, {required Me me}) {
+  final formKey = GlobalKey<FormState>();
+  final nameCtrl = TextEditingController(text: me.displayName);
+  final phoneCtrl = TextEditingController(text: me.phone ?? '');
+  return showDialog<({String displayName, String? phone})>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Sửa tên & SĐT'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: nameCtrl,
+                maxLength: 100,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Tên hiển thị *', counterText: ''),
+                validator: (v) => (v == null || v.trim().isEmpty) ? 'Nhập tên hiển thị' : null,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextFormField(
+                controller: phoneCtrl,
+                maxLength: 20,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Số điện thoại',
+                  hintText: 'Để bố mẹ bấm "Gọi cho con"',
+                  counterText: '',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Hủy')),
+        FilledButton(
+          onPressed: () {
+            if (!formKey.currentState!.validate()) return;
+            final rawPhone = phoneCtrl.text.trim();
+            Navigator.pop(dialogContext, (displayName: nameCtrl.text.trim(), phone: rawPhone.isEmpty ? null : rawPhone));
+          },
+          child: const Text('Lưu'),
+        ),
+      ],
+    ),
+  ).whenComplete(() {
+    nameCtrl.dispose();
+    phoneCtrl.dispose();
+  });
 }
 
 Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {

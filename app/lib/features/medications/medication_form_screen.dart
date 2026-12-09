@@ -52,6 +52,7 @@ class _MedicationFormScreenState extends ConsumerState<MedicationFormScreen> {
   late final _note = TextEditingController(text: _d.note);
   late final List<MedImage> _kept = [...?widget.existing?.images];
   final List<_NewPhoto> _added = [];
+  int? _createdId;
   bool _saving = false;
 
   bool get _editing => widget.existing != null;
@@ -140,16 +141,33 @@ class _MedicationFormScreenState extends ConsumerState<MedicationFormScreen> {
     setState(() => _saving = true);
     final api = ref.read(medicationsApiProvider);
     try {
-      final saved = _editing
-          ? await api.update(widget.groupId, widget.existing!.id, _d)
-          : await api.create(widget.groupId, widget.elderUserId, _d);
+      final Medication saved;
+      if (_editing) {
+        saved = await api.update(widget.groupId, widget.existing!.id, _d);
+      } else if (_createdId != null) {
+        // Already created on a previous attempt before an image upload failed: update instead of duplicating.
+        saved = await api.update(widget.groupId, _createdId!, _d);
+      } else {
+        saved = await api.create(widget.groupId, widget.elderUserId, _d);
+        _createdId = saved.id;
+      }
       // An edit with history creates a new version; the server moves the photos across to it.
       final removed = widget.existing?.images.where((i) => !_kept.any((k) => k.id == i.id)) ?? const [];
       for (final img in removed) {
         await api.deleteImage(widget.groupId, saved.id, img.id);
       }
-      for (final p in _added) {
-        await api.addImage(widget.groupId, saved.id, p.kind, p.bytes, p.name);
+      while (_added.isNotEmpty) {
+        final p = _added.first;
+        final uploaded = await api.addImage(widget.groupId, saved.id, p.kind, p.bytes, p.name);
+        if (mounted) {
+          setState(() {
+            _added.removeAt(0);
+            _kept.add(uploaded);
+          });
+        } else {
+          _added.removeAt(0);
+          _kept.add(uploaded);
+        }
       }
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {

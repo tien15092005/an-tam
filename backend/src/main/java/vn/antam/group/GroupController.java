@@ -92,7 +92,7 @@ public class GroupController {
 
     @PostMapping("/groups/{groupId}/transfer-ownership")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void transfer(@CurrentUser Long me, @PathVariable Long groupId, @RequestBody TransferRequest r) {
+    public void transfer(@CurrentUser Long me, @PathVariable Long groupId, @Valid @RequestBody TransferRequest r) {
         groups.transferOwnership(me, groupId, r.userId());
     }
 

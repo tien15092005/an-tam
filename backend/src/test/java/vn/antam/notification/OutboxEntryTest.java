@@ -36,4 +36,13 @@ class OutboxEntryTest {
         alert.failed("down", t0.plus(Duration.ofHours(6)));
         assertThat(alert.getStatus()).isEqualTo(OutboxEntry.Status.FAILED);
     }
+
+    @Test
+    void notifierTruncatesLongTitleAndBodySafely() {
+        assertThat(Notifier.truncate(null, 200)).isNull();
+        assertThat(Notifier.truncate("a".repeat(200), 200)).hasSize(200);
+        assertThat(Notifier.truncate("a".repeat(201), 200)).hasSize(200).endsWith("...");
+        assertThat(Notifier.truncate("b".repeat(500), 500)).hasSize(500);
+        assertThat(Notifier.truncate("b".repeat(650), 500)).hasSize(500).endsWith("...");
+    }
 }

@@ -238,13 +238,13 @@ public class GroupService {
                 if (!confirmDelete) {
                     throw ApiException.conflict("confirm_delete_required", "Bạn là người con duy nhất. Rời nhóm sẽ xóa nhóm này.");
                 }
-                deleteGroup(groupId, now);
+                deleteGroup(groupId, userId, now);
             }
         }
     }
 
     /** The last child leaves: the family and everything that identifies its parents is erased. */
-    private void deleteGroup(Long groupId, Instant now) {
+    private void deleteGroup(Long groupId, Long actorId, Instant now) {
         java.util.List<Long> elderIds = new java.util.ArrayList<>();
         for (GroupMember m : members.findByGroupIdAndLeftAtIsNullOrderByJoinedAt(groupId)) {
             m.leave(now);
@@ -252,7 +252,7 @@ public class GroupService {
         }
         groups.findById(groupId).orElseThrow().delete(now);
         members.flush();
-        eraser.eraseGroup(groupId, elderIds, now);
+        eraser.eraseGroup(groupId, elderIds, actorId, now);
     }
 
     /**
@@ -268,7 +268,7 @@ public class GroupService {
         Instant now = clock.instant();
         target.leave(now);
         members.flush();
-        eraser.eraseElder(groupId, elderUserId, now);
+        eraser.eraseElder(groupId, elderUserId, userId, now);
     }
 
     private ElderProfile elderInGroup(Long groupId, Long elderUserId) {

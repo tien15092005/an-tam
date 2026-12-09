@@ -58,7 +58,13 @@ class _IssueQuestionScreenState extends ConsumerState<IssueQuestionScreen> {
     for (final t in _timers) {
       t.cancel();
     }
+    AlarmChannel.clearLockScreenFlags();
     super.dispose();
+  }
+
+  Future<void> _goHome() async {
+    await AlarmChannel.clearLockScreenFlags();
+    if (mounted) context.go('/');
   }
 
   Future<void> _finish(IssueKind? issue, {bool noResponse = false}) async {
@@ -76,18 +82,14 @@ class _IssueQuestionScreenState extends ConsumerState<IssueQuestionScreen> {
       await outbox.finishDoseReport(id, issue: issue, noResponse: noResponse);
     }
     if (noResponse) {
-      if (mounted) context.go('/');
+      await _goHome();
       return;
     }
     final thanks = issue == null ? 'Cảm ơn ạ.' : 'Đã báo cho các con rồi ạ.';
     AlarmChannel.speak(thanks).catchError((_) {});
     // Simple answers return home by themselves; for "unwell" or "other" the call buttons stay up.
     if (issue != IssueKind.unwell && issue != IssueKind.otherIssue) {
-      _timers.add(
-        Timer(const Duration(seconds: 6), () {
-          if (mounted) context.go('/');
-        }),
-      );
+      _timers.add(Timer(const Duration(seconds: 6), _goHome));
     }
   }
 
@@ -111,7 +113,7 @@ class _IssueQuestionScreenState extends ConsumerState<IssueQuestionScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final groupId = ref.watch(meProvider).value?.groups.firstOrNull?.id;
+    final groupId = ref.watch(elderScheduleProvider).value?.groupId ?? ref.watch(meProvider).value?.groups.firstOrNull?.id;
     return Theme(
       data: AppTheme.build(UiDensity.elder),
       child: Builder(
@@ -316,7 +318,7 @@ class _IssueQuestionScreenState extends ConsumerState<IssueQuestionScreen> {
       const SizedBox(height: AppSpacing.md),
       TextButton(
         style: TextButton.styleFrom(minimumSize: const Size.fromHeight(72)),
-        onPressed: () => context.go('/'),
+        onPressed: _goHome,
         child: const Text('Về trang chính'),
       ),
     ];

@@ -2,7 +2,6 @@ import 'package:app/core/theme/tokens.dart';
 import 'package:app/domain/dose_status.dart';
 import 'package:app/domain/schedule_expander.dart';
 import 'package:app/features/caregiver/schedule_tab.dart' show sessionOf;
-import 'package:app/features/elder/alarm_screen.dart' show doseMinuteOf;
 import 'package:app/reminder/alarm_channel.dart';
 import 'package:app/reminder/elder_schedule.dart';
 import 'package:flutter/painting.dart';

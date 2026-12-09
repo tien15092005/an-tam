@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import vn.antam.common.ApiException;
+import vn.antam.group.DataEraser;
 import vn.antam.group.Invite;
 import vn.antam.group.InviteRepository;
 import vn.antam.user.AccountType;
@@ -28,16 +29,18 @@ public class AuthService {
     private final TokenService tokens;
     private final Secrets secrets;
     private final AttemptLimiter limiter;
+    private final DataEraser eraser;
     private final Clock clock;
 
     public AuthService(UserRepository users, InviteRepository invites, PasswordEncoder passwordEncoder,
-                       TokenService tokens, Secrets secrets, AttemptLimiter limiter, Clock clock) {
+                       TokenService tokens, Secrets secrets, AttemptLimiter limiter, DataEraser eraser, Clock clock) {
         this.users = users;
         this.invites = invites;
         this.passwordEncoder = passwordEncoder;
         this.tokens = tokens;
         this.secrets = secrets;
         this.limiter = limiter;
+        this.eraser = eraser;
         this.clock = clock;
     }
 
@@ -93,8 +96,9 @@ public class AuthService {
         User elder = users.findById(invite.getElderUserId()).orElseThrow(() -> ApiException.notFound("hồ sơ"));
         if (elder.isDisabled()) throw new ApiException(HttpStatus.FORBIDDEN, "account_disabled", "Tài khoản đã bị khóa.");
         invite.markUsed(elder.getId(), now);
-        // Only one phone per elder: pairing a new one signs out the old one.
+        // Only one phone per elder: pairing a new one signs out the old one and stops pushes to it.
         tokens.revokeAll(elder.getId(), vn.antam.auth.TokenService.Reason.REPLACED);
+        eraser.forgetDevices(elder.getId());
         return tokens.issue(elder, deviceName);
     }
 

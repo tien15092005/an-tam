@@ -208,4 +208,31 @@ class CareTest extends IntegrationTest {
         mvc.perform(as(owner, get("/api/groups/" + groupId + "/alerts").param("openOnly", "false")))
                 .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].resolvedAt").exists());
     }
+
+    @Test
+    void reportingManyLongNamedMedicinesTruncatesAlertAndOutboxWithoutCrashing() throws Exception {
+        String medsUrl = "/api/groups/" + groupId + "/elders/" + elderId + "/medications";
+        Long[] ids = new Long[6];
+        for (int i = 0; i < ids.length; i++) {
+            String longName = "Thuốc-" + i + "-" + "A".repeat(100);
+            ids[i] = readId(body(mvc.perform(json(as(owner, post(medsUrl)),
+                    "{\"name\":\"" + longName + "\",\"times\":[\"08:00\",\"20:00\"]}")).andExpect(status().isCreated()).andReturn()), "$.id");
+        }
+        String alertRes = body(mvc.perform(json(as(elder, post("/api/me/dose-reports")),
+                report(UUID.randomUUID(), "TAKEN", "ISSUE", "OUT_OF_MEDICINE", ids))).andExpect(status().isOk()).andReturn());
+        Long alertId = readId(alertRes, "$.alertId");
+        String storedNames = jdbc.queryForObject("SELECT medication_names FROM alerts WHERE id = ?", String.class, alertId);
+        assertThat(storedNames).hasSize(400).endsWith("...");
+
+        // Plain report (no issue) at 20:00 also truncates outbox body to <= 500 chars.
+        String plainReport = """
+                {"clientEventId":"%s","scheduledDate":"%s","scheduledTime":"20:00","medicationIds":%s,
+                 "status":"TAKEN","source":"BUTTON","checkResult":"NONE","issue":null}
+                """.formatted(UUID.randomUUID(), today, List.of(ids));
+        mvc.perform(json(as(elder, post("/api/me/dose-reports")), plainReport)).andExpect(status().isOk());
+        String reportBody = jdbc.queryForObject(
+                "SELECT body FROM notification_outbox WHERE user_id = ? AND kind = 'DOSE_REPORT' ORDER BY id DESC LIMIT 1",
+                String.class, owner.id());
+        assertThat(reportBody).hasSize(500).endsWith("...");
+    }
 }

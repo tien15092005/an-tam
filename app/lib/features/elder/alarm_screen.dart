@@ -15,14 +15,9 @@ import '../../reminder/schedule_sync.dart';
 import '../medications/med_photo.dart';
 import 'voice_button.dart';
 
+export '../../reminder/alarm_channel.dart' show doseMinuteOf;
+
 part 'alarm_cards.dart';
-
-/// Snoozes of a schedule alarm live below the schedule range (so a re-sync never cancels them)
-/// but still decode to the same minute.
-const _snoozeOffset = 50000000;
-
-DateTime? doseMinuteOf(int alarmId) =>
-    minuteOfAlarmId(alarmId) ?? (alarmId >= _snoozeOffset ? minuteOfAlarmId(alarmId + _snoozeOffset) : null);
 
 /// What the question screen needs: the reports started by the answer, and which answer it was.
 class QuestionArgs {
@@ -49,6 +44,7 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen> {
   Timer? _poll;
   Timer? _sync;
   bool _busy = false;
+  bool _goingToQuestion = false;
   final _pages = PageController();
   int _page = 0;
 
@@ -77,11 +73,18 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen> {
         minutes.isNotEmpty &&
         minutes.every((m) {
           final meds = s.medsAt(m);
-          return meds.isNotEmpty && meds.every((x) => s.logs.containsKey(doseKey(x.id, m)));
+          final ex = s.exercisesAt(m);
+          return (meds.isNotEmpty || ex.isNotEmpty) &&
+              meds.every((x) => s.logs.containsKey(doseKey(x.id, m))) &&
+              ex.every((e) => s.exercisesDone.contains(exerciseKey(e.id, m)));
         });
-    if (!answered) return;
+    if (!answered) {
+      await _stopIfAlreadyAnswered();
+      return;
+    }
     setState(() => _busy = true);
     await AlarmChannel.stopRinging();
+    await AlarmChannel.clearLockScreenFlags();
     await AlarmChannel.speak('Con đã ghi nhận ${s.callName} uống thuốc rồi ạ.');
     if (mounted) context.go('/');
   }
@@ -92,7 +95,8 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen> {
     if (!mounted || _busy) return;
     if (ids.isEmpty && _ids.isNotEmpty) {
       // Stopped elsewhere: a caregiver marked it, or nobody answered for 2 minutes and the phone went quiet.
-      context.go('/');
+      await AlarmChannel.clearLockScreenFlags();
+      if (mounted) context.go('/');
       return;
     }
     if (ids.join(',') != _ids.join(',') || attempt != _attempt) {
@@ -104,16 +108,16 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen> {
     _stopIfAlreadyAnswered();
   }
 
-  /// A repeat ring for doses answered meanwhile (e.g. from the home screen while offline): stop at once.
+  /// A repeat ring for doses answered meanwhile, or for medications/exercises deleted or rescheduled: stop cleanly.
   Future<void> _stopIfAlreadyAnswered() async {
     final s = ref.read(elderScheduleProvider).value;
-    if (s == null || _ids.isEmpty || _busy) return;
-    final minutes = _ids.map(doseMinuteOf).whereType<DateTime>().toSet();
-    if (minutes.length != _ids.length) return; // an id without a dose minute: keep ringing to be safe
+    if (s == null || !s.isLoaded || _ids.isEmpty || _busy) return;
+    if (_ids.any((id) => doseMinuteOf(id) == null)) return; // an id without a dose minute: keep ringing to be safe
     if (_due(s).isNotEmpty || _exercisesDue(s).isNotEmpty) return;
-    if (minutes.every((m) => s.medsAt(m).isEmpty && s.exercisesAt(m).isEmpty)) return; // schedule not loaded yet
+    final minutes = _ids.map(doseMinuteOf).whereType<DateTime>().toSet();
     setState(() => _busy = true);
     await AlarmChannel.stopRinging();
+    await AlarmChannel.clearLockScreenFlags();
     await AlarmChannel.answered([for (final m in minutes) alarmIdForMinute(m)]);
     if (mounted) context.go('/');
   }
@@ -123,6 +127,9 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen> {
     _poll?.cancel();
     _sync?.cancel();
     _pages.dispose();
+    if (!_goingToQuestion) {
+      AlarmChannel.clearLockScreenFlags();
+    }
     super.dispose();
   }
 
@@ -144,6 +151,7 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen> {
     final s = ref.read(elderScheduleProvider).value;
     final due = _exercisesDue(s);
     await AlarmChannel.stopRinging();
+    await AlarmChannel.clearLockScreenFlags();
     final outbox = ref.read(outboxProvider);
     for (final (minute, e) in due) {
       await outbox.reportExercise(exerciseId: e.id, day: minute, byVoice: byVoice);
@@ -182,6 +190,7 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     final due = _due(ref.read(elderScheduleProvider).value);
+    // Stop ringing only; keep lock-screen & screen-on flags alive while handing off to /alarm/question.
     await AlarmChannel.stopRinging();
     await AlarmChannel.answered([for (final m in _ids.map(doseMinuteOf).whereType<DateTime>().toSet()) alarmIdForMinute(m)]);
     final outbox = ref.read(outboxProvider);
@@ -197,8 +206,10 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen> {
     await ref.read(elderScheduleProvider.notifier).reloadLocal();
     if (!mounted) return;
     if (eventIds.isEmpty) {
-      context.go('/');
+      await AlarmChannel.clearLockScreenFlags();
+      if (mounted) context.go('/');
     } else {
+      _goingToQuestion = true;
       context.go('/alarm/question', extra: QuestionArgs(eventIds, taken: taken));
     }
   }
@@ -209,6 +220,7 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen> {
     final s = ref.read(elderScheduleProvider).value;
     final ids = _ids;
     await AlarmChannel.stopRinging();
+    await AlarmChannel.clearLockScreenFlags();
     final at = DateTime.now().add(const Duration(minutes: 10));
     for (final id in ids.isEmpty ? [-1] : ids) {
       final minute = id < 0 ? null : doseMinuteOf(id);
@@ -216,7 +228,7 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen> {
       final exercises = (s == null || minute == null) ? const <ElderExercise>[] : s.exercisesAt(minute);
       final onlyExercise = meds.isEmpty && exercises.isNotEmpty;
       await AlarmChannel.schedule(
-        id: id >= scheduleIdBase ? id - _snoozeOffset : (id >= 0 ? id : DateTime.now().millisecondsSinceEpoch ~/ 1000 % 1000000),
+        id: id >= scheduleIdBase ? id - followUpOffset : (id >= 0 ? id : DateTime.now().millisecondsSinceEpoch ~/ 1000 % 1000000),
         at: at,
         title: onlyExercise ? 'Nhắc lại: tập thể dục' : 'Nhắc lại: ${titleFor(meds)}',
         speech: onlyExercise
@@ -255,6 +267,7 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(elderScheduleProvider, (_, _) => _stopIfAlreadyAnswered());
     final schedule = ref.watch(elderScheduleProvider).value;
     final due = _due(schedule);
     final medCards = [
@@ -450,7 +463,7 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                if (onlyExercise)
+                                if (onlyExercise) ...[
                                   FilledButton.icon(
                                     key: const Key('goExercise'),
                                     style: FilledButton.styleFrom(
@@ -467,8 +480,17 @@ class _AlarmScreenState extends ConsumerState<AlarmScreen> {
                                     onPressed: _busy ? null : _goExercise,
                                     icon: const Icon(Icons.directions_walk_rounded, size: 36),
                                     label: const Text('TÔI ĐI TẬP ĐÂY'),
-                                  )
-                                else ...[
+                                  ),
+                                  if (!lastRing) ...[
+                                    const SizedBox(height: AppSpacing.sm + 2),
+                                    OutlinedButton(
+                                      key: const Key('snooze'),
+                                      style: secondaryStyle,
+                                      onPressed: _busy ? null : _snooze,
+                                      child: const Text('Nhắc lại sau 10 phút', textAlign: TextAlign.center),
+                                    ),
+                                  ],
+                                ] else ...[
                                   FilledButton.icon(
                                     key: const Key('confirmTaken'),
                                     style: FilledButton.styleFrom(

@@ -2,7 +2,7 @@
 totals and prices are dropped."""
 import re
 
-from .privacy import is_personal
+from .privacy import is_personal, remove_personal_lines
 from .text import ITEM_START, STRENGTH, lines_of, norm, split_name_strength
 
 SKIP = re.compile(
@@ -21,7 +21,7 @@ PRICE = re.compile(r"\d{1,3}(?:[.,]\d{3})+(?:\s*(?:d|vnd|dong))?|\d+\s*(?:d|vnd|
 
 def parse_invoice(text: str) -> list[dict]:
     items = []
-    for ln in lines_of(text):
+    for ln in lines_of(remove_personal_lines(text)):
         if is_personal(ln):
             continue
         body = ITEM_START.sub("", ln).strip()

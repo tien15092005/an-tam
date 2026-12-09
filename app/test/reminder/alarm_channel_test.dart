@@ -10,6 +10,7 @@ void main() {
     expect(await AlarmChannel.ringingId(), isNull);
     expect(await AlarmChannel.ringingIds(), isEmpty);
     await AlarmChannel.setBackgroundSync(true);
+    await AlarmChannel.clearLockScreenFlags();
   });
 
   test('the alarm engine is Android only', () {

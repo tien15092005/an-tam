@@ -25,20 +25,35 @@ class GroupSummary {
 }
 
 class GroupMember {
-  const GroupMember({required this.userId, required this.displayName, this.phone, required this.role, this.birthYear});
+  const GroupMember({
+    required this.userId,
+    required this.displayName,
+    this.phone,
+    required this.role,
+    this.birthYear,
+    this.healthNote,
+    this.timezone,
+  });
   final int userId;
   final String displayName;
   final String? phone;
   final GroupRole role;
   final int? birthYear;
+  final String? healthNote;
+  final String? timezone;
 
-  factory GroupMember.fromJson(Map<String, dynamic> j) => GroupMember(
-        userId: j['userId'] as int,
-        displayName: j['displayName'] as String,
-        phone: j['phone'] as String?,
-        role: _role(j['role'] as String),
-        birthYear: (j['elder'] as Map<String, dynamic>?)?['birthYear'] as int?,
-      );
+  factory GroupMember.fromJson(Map<String, dynamic> j) {
+    final elder = j['elder'] as Map<String, dynamic>?;
+    return GroupMember(
+      userId: j['userId'] as int,
+      displayName: j['displayName'] as String,
+      phone: j['phone'] as String?,
+      role: _role(j['role'] as String),
+      birthYear: elder?['birthYear'] as int?,
+      healthNote: elder?['healthNote'] as String?,
+      timezone: elder?['timezone'] as String?,
+    );
+  }
 }
 
 class GroupDetail {
@@ -59,11 +74,13 @@ class GroupDetail {
 }
 
 class Me {
-  const Me(this.id, this.accountType, this.displayName, this.groups);
+  const Me(this.id, this.accountType, this.displayName, this.groups, {this.email, this.phone});
   final int id;
   final String accountType;
   final String displayName;
   final List<GroupSummary> groups;
+  final String? email;
+  final String? phone;
 
   bool get isElder => accountType == 'ELDER';
 
@@ -72,10 +89,18 @@ class Me {
         j['accountType'] as String,
         j['displayName'] as String,
         (j['groups'] as List).map((g) => GroupSummary.fromJson(g as Map<String, dynamic>)).toList(),
+        email: j['email'] as String?,
+        phone: j['phone'] as String?,
       );
 
-  Map<String, dynamic> toJson() =>
-      {'id': id, 'accountType': accountType, 'displayName': displayName, 'groups': groups.map((g) => g.toJson()).toList()};
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'accountType': accountType,
+        'displayName': displayName,
+        'email': email,
+        'phone': phone,
+        'groups': groups.map((g) => g.toJson()).toList(),
+      };
 }
 
 class CodeResult {
@@ -95,7 +120,14 @@ class GroupsApi {
   Future<Map<String, dynamic>> _post(String path, [Object? data]) async =>
       (await _ref.read(dioProvider).post<Map<String, dynamic>>(path, data: data)).data ?? const {};
 
+  static String? _trimNull(String? s) => (s == null || s.trim().isEmpty) ? null : s.trim();
+
   Future<Me> me() async => Me.fromJson((await _ref.read(dioProvider).get<Map<String, dynamic>>('/api/me')).data!);
+
+  Future<void> updateMe({required String displayName, String? phone}) => _ref.read(dioProvider).patch<void>(
+        '/api/me',
+        data: {'displayName': displayName.trim(), 'phone': _trimNull(phone)},
+      );
 
   Future<GroupDetail> detail(int groupId) async =>
       GroupDetail.fromJson((await _ref.read(dioProvider).get<Map<String, dynamic>>('/api/groups/$groupId')).data!);
@@ -107,8 +139,33 @@ class GroupsApi {
 
   Future<CodeResult> createInvite(int groupId) async => CodeResult.fromJson(await _post('/api/groups/$groupId/invites'));
 
-  Future<void> addElder(int groupId, {required String callName, int? birthYear, String? phone}) =>
-      _post('/api/groups/$groupId/elders', {'callName': callName, 'birthYear': birthYear, 'phone': phone});
+  Future<void> addElder(int groupId, {required String callName, int? birthYear, String? phone, String? healthNote}) =>
+      _post('/api/groups/$groupId/elders', {
+        'callName': callName.trim(),
+        'birthYear': birthYear,
+        'phone': _trimNull(phone),
+        'healthNote': _trimNull(healthNote),
+      });
+
+  Future<void> updateElder(
+    int groupId,
+    int elderUserId, {
+    required String callName,
+    int? birthYear,
+    String? phone,
+    String? healthNote,
+    String? timezone,
+  }) =>
+      _ref.read(dioProvider).patch<void>(
+        '/api/groups/$groupId/elders/$elderUserId',
+        data: {
+          'callName': callName.trim(),
+          'birthYear': birthYear,
+          'phone': _trimNull(phone),
+          'healthNote': _trimNull(healthNote),
+          'timezone': _trimNull(timezone),
+        },
+      );
 
   Future<CodeResult> pairingCode(int groupId, int elderUserId) async =>
       CodeResult.fromJson(await _post('/api/groups/$groupId/elders/$elderUserId/pairing-code'));

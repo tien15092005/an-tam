@@ -80,7 +80,8 @@ class _ElderHomeScreenState extends ConsumerState<ElderHomeScreen> {
     super.dispose();
   }
 
-  int? get _groupId => widget.me.groups.isEmpty ? null : widget.me.groups.first.id;
+  int? get _groupId =>
+      widget.me.groups.isEmpty ? ref.read(elderScheduleProvider).value?.groupId : widget.me.groups.first.id;
 
   Future<void> _unwell() async {
     final ok = await confirm(
@@ -312,26 +313,11 @@ class _ElderHomeScreenState extends ConsumerState<ElderHomeScreen> {
                                 ),
                               ),
                             const SizedBox(height: AppSpacing.xl),
-                            Wrap(
-                              alignment: WrapAlignment.center,
-                              spacing: AppSpacing.sm,
-                              children: [
-                                TextButton(onPressed: () => context.push('/readiness'), child: const Text('Kiểm tra máy')),
-                                TextButton(
-                                  style: TextButton.styleFrom(foregroundColor: AppColors.muted),
-                                  onPressed: () async {
-                                    if (await confirm(
-                                      context,
-                                      title: 'Đăng xuất?',
-                                      message: 'Máy sẽ thôi nhắc thuốc. Sẽ cần nhập lại mã của con.',
-                                      action: 'Đăng xuất',
-                                    )) {
-                                      await ref.read(sessionProvider.notifier).logout(); // also clears schedule and alarms
-                                    }
-                                  },
-                                  child: const Text('Đăng xuất'),
-                                ),
-                              ],
+                            Center(
+                              child: TextButton(
+                                onPressed: () => context.push('/readiness'),
+                                child: const Text('Kiểm tra máy'),
+                              ),
                             ),
                           ],
                         ),

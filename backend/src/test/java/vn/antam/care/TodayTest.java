@@ -30,6 +30,7 @@ import vn.antam.notification.DeviceRepository;
 import vn.antam.notification.OutboxDispatcher;
 import vn.antam.notification.OutboxRepository;
 import vn.antam.notification.PushSender;
+import vn.antam.user.UserRepository;
 
 /**
  * Phase 6 DoD: every caregiver gets each report once, marking for the elder stops the alarm, NOT_CONFIRMED
@@ -43,6 +44,7 @@ class TodayTest extends IntegrationTest {
     @Autowired DoseSweeper sweeper;
     @Autowired OutboxRepository outbox;
     @Autowired DeviceRepository devices;
+    @Autowired UserRepository users;
 
     Account owner;
     Account member;
@@ -296,7 +298,7 @@ class TodayTest extends IntegrationTest {
             }
         };
         SimpleMeterRegistry meters = new SimpleMeterRegistry();
-        OutboxDispatcher dispatcher = new OutboxDispatcher(outbox, devices, fake, Clock.systemUTC(), meters);
+        OutboxDispatcher dispatcher = new OutboxDispatcher(outbox, devices, users, fake, Clock.systemUTC(), meters);
         for (int i = 0; i < 200 && dispatcher.dispatch() > 0; i++) {
             // drain everything queued by all tests
         }
@@ -309,6 +311,31 @@ class TodayTest extends IntegrationTest {
         assertThat(jdbc.queryForList("SELECT status FROM notification_outbox WHERE user_id = ?", String.class, member.id()))
                 .containsExactly("NO_DEVICE");
         assertThat(meters.timer("antam.notifications.latency").count()).isPositive();
+    }
+
+    @Test
+    void theOutboxSkipsDisabledRecipientsWithoutSendingPush() throws Exception {
+        mvc.perform(json(as(member, put("/api/me/device")), "{\"fcmToken\":\"tok-disabled-" + member.id() + "\",\"platform\":\"ANDROID\"}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(json(as(elder, post("/api/me/alerts")), "{\"clientEventId\":\"" + UUID.randomUUID() + "\",\"kind\":\"UNWELL\"}"))
+                .andExpect(status().isOk());
+        jdbc.update("UPDATE users SET disabled = true WHERE id = ?", member.id());
+
+        List<String> sentTokens = new ArrayList<>();
+        PushSender fake = new PushSender() {
+            public boolean enabled() { return true; }
+            public Result send(String token, String title, String body, Map<String, String> data, boolean urgent) {
+                sentTokens.add(token);
+                return Result.SENT;
+            }
+        };
+        OutboxDispatcher dispatcher = new OutboxDispatcher(outbox, devices, users, fake, Clock.systemUTC(), new SimpleMeterRegistry());
+        for (int i = 0; i < 200 && dispatcher.dispatch() > 0; i++) {
+            // drain
+        }
+        assertThat(sentTokens).doesNotContain("tok-disabled-" + member.id());
+        assertThat(jdbc.queryForList("SELECT status FROM notification_outbox WHERE user_id = ?", String.class, member.id()))
+                .containsOnly("DISABLED");
     }
 
     private boolean mine(Long alertId) {

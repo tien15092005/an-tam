@@ -170,4 +170,33 @@ class ExerciseTest extends IntegrationTest {
         mvc.perform(as(outsider, get(base + "/calendar?from=" + today + "&to=" + today))).andExpect(status().isNotFound());
         mvc.perform(as(elder, get(base + "/calendar?from=" + today + "&to=" + today))).andExpect(status().isForbidden());
     }
+
+    @Test
+    void nullDayOfWeekElementIsRejectedWith400() throws Exception {
+        mvc.perform(json(as(owner, post(base + "/exercises")),
+                        "{\"title\":\"Đi bộ\",\"time\":\"06:30\",\"daysOfWeek\":[null]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("validation"));
+    }
+
+    @Test
+    void offlineReportForClosedExerciseVersionAfterMidDayEditIsAccepted() throws Exception {
+        LocalDate today = LocalDate.now(VN);
+        Long oldId = createExercise("{\"title\":\"Đi bộ\",\"time\":\"06:30\"}");
+        jdbc.update("UPDATE exercises SET start_date = ? WHERE id = ?", today.minusDays(3), oldId);
+        // Log yesterday so editing today creates a new version and closes oldId on yesterday.
+        mvc.perform(json(as(elder, post("/api/me/exercise-reports")),
+                "{\"clientEventId\":\"%s\",\"exerciseId\":%d,\"scheduledDate\":\"%s\",\"source\":\"BUTTON\"}"
+                        .formatted(UUID.randomUUID(), oldId, today.minusDays(1)))).andExpect(status().isOk());
+        Long newId = readId(body(mvc.perform(json(as(owner, put("/api/groups/" + groupId + "/exercises/" + oldId)),
+                "{\"title\":\"Đi bộ\",\"time\":\"17:00\"}")).andExpect(status().isOk()).andReturn()), "$.id");
+        assertThat(newId).isNotEqualTo(oldId);
+
+        // Elder's offline phone later syncs today's report referencing the old version id.
+        mvc.perform(json(as(elder, post("/api/me/exercise-reports")),
+                "{\"clientEventId\":\"%s\",\"exerciseId\":%d,\"scheduledDate\":\"%s\",\"source\":\"BUTTON\"}"
+                        .formatted(UUID.randomUUID(), oldId, today)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.duplicate").value(false));
+    }
 }

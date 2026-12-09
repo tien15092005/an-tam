@@ -2,7 +2,7 @@
 almost never printed for the patient, so they are always left empty for the caregiver to fill in."""
 import re
 
-from .privacy import is_personal
+from .privacy import is_personal, remove_personal_lines
 from .text import FORMS, STRENGTH, clean_name, lines_of, norm, split_name_strength
 
 # Lines that are about the product, not its name.
@@ -45,7 +45,7 @@ def _join_split_strength(lines: list[str]) -> list[str]:
 
 
 def parse_package(text: str) -> list[dict]:
-    lines = _join_split_strength([ln for ln in lines_of(text) if not is_personal(ln)])
+    lines = _join_split_strength([ln for ln in lines_of(remove_personal_lines(text)) if not is_personal(ln)])
     quantity = None
     for ln in lines:
         m = PACK_COUNT.search(norm(ln))

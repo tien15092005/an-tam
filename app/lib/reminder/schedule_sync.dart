@@ -86,7 +86,26 @@ class ElderScheduleNotifier extends AsyncNotifier<ElderSchedule> {
     try {
       final now = DateTime.now();
       await AlarmChannel.replaceSchedule(buildAlarms(s, now));
-      await AlarmChannel.answered(answeredAlarmIds(s, now));
+      final answered = answeredAlarmIds(s, now);
+      if (s.isLoaded) {
+        final scheduled = await AlarmChannel.scheduled();
+        final ghosts = ghostFollowUpAlarmIds(s, scheduled.map((a) => a.id));
+        for (final id in ghosts) {
+          await AlarmChannel.cancel(id);
+        }
+        // If a ringing alarm belongs to a slot whose meds/exercises were deleted or rescheduled, stop it too.
+        final ringing = await AlarmChannel.ringingIds();
+        final ghostRingingScheduleIds = [
+          for (final id in ringing)
+            if (doseMinuteOf(id) case final m?
+                when !s.medsAt(m).any((x) => !s.logs.containsKey(doseKey(x.id, m))) &&
+                    !s.exercisesAt(m).any((e) => !s.exercisesDone.contains(exerciseKey(e.id, m))))
+              alarmIdForMinute(m),
+        ];
+        await AlarmChannel.answered({...answered, ...ghostRingingScheduleIds}.toList());
+      } else {
+        await AlarmChannel.answered(answered);
+      }
     } on MissingPluginException {
       // Widget tests and non-Android platforms have no native alarm engine.
     } catch (e) {
@@ -191,13 +210,15 @@ class ElderScheduleNotifier extends AsyncNotifier<ElderSchedule> {
           ..where((l) => l.scheduledAt.isSmallerThanValue(DateTime.now().subtract(const Duration(days: 8)))))
         .go();
     await _db.setMeta('callName', json['callName'] as String? ?? '');
+    final groupId = json['groupId'];
+    if (groupId is int) await _db.setMeta('groupId', '$groupId');
     final offset = json['utcOffsetMinutes'];
     if (offset is int) await _db.setMeta('utcOffsetMinutes', '$offset');
     await _db.setMeta('version', '${json['scheduleVersion']}');
     await _db.setMeta('lastSynced', DateTime.now().toIso8601String());
     // Saved now so "Gọi cho con" works later without network.
     try {
-      await fetchContacts(ref, json['groupId'] as int);
+      if (groupId is int) await fetchContacts(ref, groupId);
     } catch (e) {
       debugPrint('saving contacts failed: $e');
     }
@@ -224,6 +245,7 @@ class ElderScheduleNotifier extends AsyncNotifier<ElderSchedule> {
     final last = await _db.meta('lastSynced');
     return ElderSchedule(
       callName: await _db.meta('callName') ?? '',
+      groupId: int.tryParse(await _db.meta('groupId') ?? ''),
       profileUtcOffsetMinutes: int.tryParse(await _db.meta('utcOffsetMinutes') ?? ''),
       version: int.tryParse(await _db.meta('version') ?? '') ?? -1,
       lastSynced: last == null ? null : DateTime.parse(last),

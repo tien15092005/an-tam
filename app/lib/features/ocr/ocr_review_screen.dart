@@ -80,7 +80,8 @@ class _OcrReviewScreenState extends ConsumerState<OcrReviewScreen> {
         final m = await api.create(widget.groupId, widget.elderUserId, d);
         // Saved: untick it, so if a later medicine fails, saving again does not create this one twice.
         if (mounted) setState(() => _keep[widget.items.indexOf(it)] = false);
-        if (_usePhoto && chosen.length == 1) {
+        // Only package/box photos may be uploaded for the elder — never prescriptions/invoices with patient PII.
+        if (_usePhoto && widget.type == DocumentType.package && chosen.length == 1) {
           final bytes = await File(widget.imagePath).readAsBytes();
           await api.addImage(widget.groupId, m.id, ImageKind.package, bytes, 'scan.jpg');
         }
@@ -157,13 +158,13 @@ class _OcrReviewScreenState extends ConsumerState<OcrReviewScreen> {
             onAddTime: () => _addTime(widget.items[i]),
             onChanged: () => setState(() {}),
           ),
-        if (_kept == 1)
+        if (widget.type == DocumentType.package && _kept == 1)
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             value: _usePhoto,
             onChanged: (v) => setState(() => _usePhoto = v ?? false),
             title: const Text('Dùng ảnh này cho người già'),
-            subtitle: const Text('Ảnh sẽ được gửi lên để máy của bố mẹ hiện khi nhắc thuốc.'),
+            subtitle: const Text('Chỉ dùng cho ảnh vỏ hộp/vỉ thuốc — ảnh sẽ được gửi lên để máy của bố mẹ hiện khi nhắc thuốc.'),
           ),
         const SizedBox(height: AppSpacing.md),
         FilledButton(
@@ -184,19 +185,31 @@ class _ItemCard extends StatelessWidget {
   final VoidCallback onAddTime;
   final VoidCallback onChanged;
 
-  InputDecoration _deco(String label, bool unsure) => InputDecoration(
-        labelText: label,
-        helperText: unsure ? 'Giấy tờ không ghi rõ, hãy tự điền' : null,
-        helperStyle: TextStyle(color: AppColors.warn),
-        enabledBorder: unsure
-            ? OutlineInputBorder(borderSide: BorderSide(color: AppColors.warn, width: 2), borderRadius: BorderRadius.circular(AppRadius.sm))
-            : null,
-      );
+  InputDecoration _deco(String label, bool unsure, {bool hasValue = false}) {
+    final warnBorder = OutlineInputBorder(
+      borderSide: BorderSide(color: AppColors.warn, width: 2),
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+    );
+    return InputDecoration(
+      labelText: label,
+      helperText: unsure ? (hasValue ? 'Chưa chắc chắn, hãy đối chiếu giấy tờ' : 'Giấy tờ không ghi rõ, hãy tự điền') : null,
+      helperMaxLines: 2,
+      helperStyle: TextStyle(color: AppColors.warn, fontWeight: FontWeight.w500),
+      enabledBorder: unsure ? warnBorder : null,
+      focusedBorder: unsure ? warnBorder : null,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final unsureTimes = item.times.isEmpty;
+    final unsureName = item.name.trim().isEmpty || item.uncertain.contains('name');
+    final unsureStrength = item.uncertain.contains('strength');
+    final unsureDosage = item.dosage == null || item.dosage!.trim().isEmpty || item.uncertain.contains('dosage');
+    final unsureTimes = item.times.isEmpty || item.uncertain.contains('times');
+    final unsureDays = item.days == null || item.uncertain.contains('days');
+    final unsureNote = item.uncertain.contains('note');
+    final lowConfidence = item.confidence < 0.85 || item.uncertain.isNotEmpty;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.md),
@@ -209,11 +222,38 @@ class _ItemCard extends StatelessWidget {
             subtitle: Text(keep ? 'Sẽ thêm thuốc này' : 'Bỏ qua thuốc này'),
           ),
           if (keep) ...[
+            if (lowConfidence) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm + 4, vertical: AppSpacing.sm),
+                decoration: BoxDecoration(
+                  color: AppColors.warnSoft,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(color: AppColors.warn, width: 1.5),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.warning_amber_rounded, color: AppColors.warn, size: 20),
+                    const SizedBox(width: AppSpacing.xs + 2),
+                    Expanded(
+                      child: Text(
+                        item.confidence < 0.85
+                            ? 'Độ tin cậy thấp (${(item.confidence * 100).round()}%): cần đối chiếu kỹ từng mục với giấy tờ gốc.'
+                            : 'Còn mục chưa chắc chắn: hãy kiểm tra các ô viền vàng với giấy tờ gốc.',
+                        style: text.bodySmall?.copyWith(color: AppColors.warn, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             TextFormField(
               initialValue: item.name,
-              decoration: _deco('Tên thuốc', item.name.trim().isEmpty),
+              decoration: _deco('Tên thuốc', unsureName, hasValue: item.name.trim().isNotEmpty),
               onChanged: (v) {
                 item.name = v;
+                item.uncertain.remove('name');
                 onChanged();
               },
             ),
@@ -222,47 +262,72 @@ class _ItemCard extends StatelessWidget {
               Expanded(
                 child: TextFormField(
                   initialValue: item.strength,
-                  decoration: _deco('Hàm lượng', false),
-                  onChanged: (v) => item.strength = v,
+                  decoration: _deco('Hàm lượng', unsureStrength, hasValue: (item.strength ?? '').trim().isNotEmpty),
+                  onChanged: (v) {
+                    item.strength = v;
+                    item.uncertain.remove('strength');
+                    onChanged();
+                  },
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: TextFormField(
                   initialValue: item.dosage,
-                  decoration: _deco('Liều mỗi lần', item.dosage == null || item.dosage!.isEmpty),
+                  decoration: _deco('Liều mỗi lần', unsureDosage, hasValue: (item.dosage ?? '').trim().isNotEmpty),
                   onChanged: (v) {
                     item.dosage = v;
+                    item.uncertain.remove('dosage');
                     onChanged();
                   },
                 ),
               ),
             ]),
             const SizedBox(height: AppSpacing.sm),
-            Text('Giờ uống', style: text.titleSmall?.copyWith(color: unsureTimes ? AppColors.warn : null)),
-            Wrap(spacing: AppSpacing.xs, children: [
-              for (final t in item.times)
-                InputChip(
-                  label: Text(t),
-                  onDeleted: () {
-                    item.times = [...item.times]..remove(t);
-                    onChanged();
-                  },
-                ),
-              ActionChip(avatar: const Icon(Icons.add, size: 18), label: const Text('Thêm giờ'), onPressed: onAddTime),
-            ]),
-            if (unsureTimes)
-              Text('Giấy tờ không ghi giờ uống: bấm "Thêm giờ" theo lời dặn của bác sĩ.',
-                  style: text.bodySmall?.copyWith(color: AppColors.warn)),
+            Container(
+              padding: unsureTimes ? const EdgeInsets.all(AppSpacing.sm) : EdgeInsets.zero,
+              decoration: unsureTimes
+                  ? BoxDecoration(
+                      border: Border.all(color: AppColors.warn, width: 2),
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                    )
+                  : null,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Giờ uống', style: text.titleSmall?.copyWith(color: unsureTimes ? AppColors.warn : null)),
+                  Wrap(spacing: AppSpacing.xs, children: [
+                    for (final t in item.times)
+                      InputChip(
+                        label: Text(t),
+                        onDeleted: () {
+                          item.times = [...item.times]..remove(t);
+                          item.uncertain.remove('times');
+                          onChanged();
+                        },
+                      ),
+                    ActionChip(avatar: const Icon(Icons.add, size: 18), label: const Text('Thêm giờ'), onPressed: onAddTime),
+                  ]),
+                  if (unsureTimes)
+                    Text(
+                      item.times.isEmpty
+                          ? 'Giấy tờ không ghi giờ uống: bấm "Thêm giờ" theo lời dặn của bác sĩ.'
+                          : 'Giờ uống chưa chắc chắn: hãy đối chiếu lại với đơn thuốc.',
+                      style: text.bodySmall?.copyWith(color: AppColors.warn, fontWeight: FontWeight.w500),
+                    ),
+                ],
+              ),
+            ),
             const SizedBox(height: AppSpacing.sm),
             Row(children: [
               Expanded(
                 child: TextFormField(
                   initialValue: item.days?.toString(),
                   keyboardType: TextInputType.number,
-                  decoration: _deco('Số ngày dùng', item.days == null),
+                  decoration: _deco('Số ngày dùng', unsureDays, hasValue: item.days != null),
                   onChanged: (v) {
                     item.days = int.tryParse(v.trim());
+                    item.uncertain.remove('days');
                     onChanged();
                   },
                 ),
@@ -275,8 +340,12 @@ class _ItemCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.sm),
             TextFormField(
               initialValue: item.note,
-              decoration: _deco('Ghi chú, ví dụ: uống sau ăn', false),
-              onChanged: (v) => item.note = v,
+              decoration: _deco('Ghi chú, ví dụ: uống sau ăn', unsureNote, hasValue: (item.note ?? '').trim().isNotEmpty),
+              onChanged: (v) {
+                item.note = v;
+                item.uncertain.remove('note');
+                onChanged();
+              },
             ),
           ],
         ]),

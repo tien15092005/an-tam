@@ -23,7 +23,7 @@ public final class ExerciseDtos {
     public record ExerciseRequest(
             @NotBlank @Size(max = 120) String title,
             @NotNull @Pattern(regexp = "([01]\\d|2[0-3]):[0-5]\\d") String time,
-            @Size(max = 7) List<@Min(1) @Max(7) Integer> daysOfWeek,
+            @Size(max = 7) List<@NotNull @Min(1) @Max(7) Integer> daysOfWeek,
             @Min(1) @Max(240) Integer durationMin,
             @Size(max = 300) String note,
             LocalDate startDate,

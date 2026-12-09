@@ -3,15 +3,20 @@ package vn.antam.ai;
 import java.net.http.HttpClient;
 import java.time.Duration;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 /** Calls the internal AI service. Every request carries the shared service token. */
 @Component
 public class AiServiceClient {
+
+    private static final Logger log = LoggerFactory.getLogger(AiServiceClient.class);
 
     static final String TOKEN_HEADER = "X-Service-Token";
 
@@ -37,12 +42,24 @@ public class AiServiceClient {
      */
     public vn.antam.ocr.OcrController.ParseResponse parseDocument(String documentType, String text) {
         try {
-            return client.post().uri("/v1/documents/parse")
+            AiParseResponse body = client.post().uri("/v1/documents/parse")
                     .body(java.util.Map.of("document_type", documentType, "text", text))
                     .retrieve()
-                    .body(AiParseResponse.class)
-                    .toResponse();
+                    .body(AiParseResponse.class);
+            if (body == null) {
+                log.warn("AI service returned empty response for documentType={}", documentType);
+                return null;
+            }
+            return body.toResponse();
+        } catch (RestClientResponseException e) {
+            log.warn("AI service parseDocument failed for documentType={} with status={}", documentType,
+                    e.getStatusCode().value());
+            return null;
         } catch (RuntimeException e) {
+            Throwable cause = e.getCause();
+            log.warn("AI service parseDocument failed for documentType={}: {}{}", documentType,
+                    e.getClass().getSimpleName(),
+                    cause == null ? "" : " (" + cause.getClass().getSimpleName() + ")");
             return null;
         }
     }
@@ -68,7 +85,13 @@ public class AiServiceClient {
         try {
             client.get().uri("/v1/ping").retrieve().toBodilessEntity();
             return true;
+        } catch (RestClientResponseException e) {
+            log.warn("AI service ping failed with status={}", e.getStatusCode().value());
+            return false;
         } catch (RestClientException e) {
+            Throwable cause = e.getCause();
+            log.warn("AI service ping failed: {}{}", e.getClass().getSimpleName(),
+                    cause == null ? "" : " (" + cause.getClass().getSimpleName() + ")");
             return false;
         }
     }

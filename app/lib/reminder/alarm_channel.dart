@@ -48,12 +48,20 @@ const maxAlarmAttempts = 3;
 /// Must match AlarmScheduler.SCHEDULE_ID_BASE in Java.
 const scheduleIdBase = 100000000;
 
+/// Follow-up alarms (snoozes and automatic repeats) use this offset below [scheduleIdBase].
+/// Must match AlarmScheduler.FOLLOW_UP_OFFSET in Java.
+const followUpOffset = 50000000;
+
 /// A schedule alarm's id encodes its minute, so the alarm screen can find which doses are due
 /// from the id alone, even offline and after a reboot.
 int alarmIdForMinute(DateTime localMinute) => scheduleIdBase + localMinute.millisecondsSinceEpoch ~/ 60000;
 
 DateTime? minuteOfAlarmId(int id) =>
     id < scheduleIdBase ? null : DateTime.fromMillisecondsSinceEpoch((id - scheduleIdBase) * 60000);
+
+/// Decodes either a schedule alarm id or its follow-up (snooze / repeat) id back to the dose minute.
+DateTime? doseMinuteOf(int alarmId) =>
+    minuteOfAlarmId(alarmId) ?? (alarmId >= followUpOffset ? minuteOfAlarmId(alarmId + followUpOffset) : null);
 
 class ScheduledAlarm {
   const ScheduledAlarm({required this.id, required this.at, required this.title, required this.speech});
@@ -131,8 +139,17 @@ class AlarmChannel {
     ]..sort((a, b) => a.at.compareTo(b.at));
   }
 
-  /// Silences the ringing alarm (after the elder confirms or snoozes).
+  /// Silences the ringing alarm (ringtone/TTS/service only), keeping lock-screen flags until cleared.
   static Future<void> stopRinging() => _channel.invokeMethod('stopRinging');
+
+  /// Clears show-when-locked / turn-screen-on / keep-screen-on flags after alarm and follow-up finish.
+  static Future<void> clearLockScreenFlags() async {
+    try {
+      await _channel.invokeMethod<void>('clearLockScreenFlags');
+    } on MissingPluginException {
+      // Tests and non-Android platforms.
+    }
+  }
 
   /// True where the native alarm engine exists (Android). On iPhone the caregiver app works but there is
   /// no alarm engine (docs/IPHONE.md), so status questions answer "nothing ringing" instead of throwing.

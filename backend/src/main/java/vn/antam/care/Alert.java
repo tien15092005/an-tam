@@ -73,10 +73,17 @@ public class Alert {
         this.createdAt = createdAt;
     }
 
+    static final int MAX_MEDICATION_NAMES = 400;
+
+    static String truncateMedicationNames(String medicationNames) {
+        if (medicationNames == null || medicationNames.length() <= MAX_MEDICATION_NAMES) return medicationNames;
+        return medicationNames.substring(0, MAX_MEDICATION_NAMES - 3) + "...";
+    }
+
     public void aboutDose(Long doseLogId, Long medicationId, String medicationNames, LocalDate date, LocalTime time) {
         this.doseLogId = doseLogId;
         this.medicationId = medicationId;
-        this.medicationNames = medicationNames;
+        this.medicationNames = truncateMedicationNames(medicationNames);
         this.scheduledDate = date;
         this.scheduledTime = time;
     }

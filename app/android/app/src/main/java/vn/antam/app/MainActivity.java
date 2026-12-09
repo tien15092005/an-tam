@@ -78,7 +78,7 @@ public class MainActivity extends FlutterActivity {
         }
     }
 
-    /** When opened by the alarm's full-screen intent, appear above the lock screen and wake the display. */
+    /** When opened by the alarm's full-screen intent, appear above the lock screen, wake and keep the display on. */
     private void showOverLockScreenIfRinging(Intent intent) {
         boolean fromAlarm = intent != null && intent.hasExtra(EXTRA_OPEN_ALARM);
         if (!fromAlarm && AlarmScheduler.ringingId(this) < 0) return;
@@ -91,9 +91,11 @@ public class MainActivity extends FlutterActivity {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
                     | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         }
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     private void clearLockScreenFlags() {
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(false);
             setTurnScreenOn(false);
@@ -115,6 +117,9 @@ public class MainActivity extends FlutterActivity {
                 case "stopRinging":
                     AlarmScheduler.clearRinging(this);
                     AlarmService.stop(this);
+                    result.success(null);
+                    break;
+                case "clearLockScreenFlags":
                     clearLockScreenFlags();
                     result.success(null);
                     break;

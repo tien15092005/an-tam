@@ -15,6 +15,9 @@ import org.springframework.data.domain.Limit;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 
+import vn.antam.user.User;
+import vn.antam.user.UserRepository;
+
 /**
  * Sends what the outbox holds. Runs every few seconds and once at start-up, so notifications queued
  * while the laptop was off go out as soon as it is back (plan §10: "quét bù").
@@ -26,14 +29,16 @@ public class OutboxDispatcher {
 
     private final OutboxRepository outbox;
     private final DeviceRepository devices;
+    private final UserRepository users;
     private final PushSender sender;
     private final Clock clock;
     private final Timer latency;
 
-    public OutboxDispatcher(OutboxRepository outbox, DeviceRepository devices, PushSender sender, Clock clock,
-                            MeterRegistry meters) {
+    public OutboxDispatcher(OutboxRepository outbox, DeviceRepository devices, UserRepository users, PushSender sender,
+                            Clock clock, MeterRegistry meters) {
         this.outbox = outbox;
         this.devices = devices;
+        this.users = users;
         this.sender = sender;
         this.clock = clock;
         // Event queued -> handed to FCM. Kept in the meter registry (not exposed over HTTP).
@@ -69,6 +74,10 @@ public class OutboxDispatcher {
 
     private void deliver(OutboxEntry e, Instant now) {
         if (!sender.enabled()) {
+            e.finish(OutboxEntry.Status.DISABLED, now);
+            return;
+        }
+        if (users.findById(e.getUserId()).map(User::isDisabled).orElse(true)) {
             e.finish(OutboxEntry.Status.DISABLED, now);
             return;
         }

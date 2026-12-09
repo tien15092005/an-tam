@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import vn.antam.auth.CurrentUser;
 import vn.antam.auth.TokenService;
 import vn.antam.common.ApiException;
+import vn.antam.group.DataEraser;
 import vn.antam.user.AccountType;
 import vn.antam.user.User;
 import vn.antam.user.UserRepository;
@@ -42,12 +43,14 @@ public class AdminController {
     private final UserRepository users;
     private final JdbcTemplate jdbc;
     private final TokenService tokens;
+    private final DataEraser eraser;
     private final Clock clock;
 
-    public AdminController(UserRepository users, JdbcTemplate jdbc, TokenService tokens, Clock clock) {
+    public AdminController(UserRepository users, JdbcTemplate jdbc, TokenService tokens, DataEraser eraser, Clock clock) {
         this.users = users;
         this.jdbc = jdbc;
         this.tokens = tokens;
+        this.eraser = eraser;
         this.clock = clock;
     }
 
@@ -94,6 +97,8 @@ public class AdminController {
         User u = users.findById(userId).orElseThrow(() -> ApiException.notFound("tài khoản"));
         u.setDisabled(true);
         tokens.revokeAll(userId, vn.antam.auth.TokenService.Reason.SIGNED_OUT);
+        eraser.forgetDevices(userId);
+        jdbc.update("DELETE FROM notification_outbox WHERE user_id = ? AND status = 'PENDING'", userId);
         return ResponseEntity.noContent().build();
     }
 
@@ -101,7 +106,11 @@ public class AdminController {
     @Transactional
     public ResponseEntity<Void> enable(@CurrentUser Long me, @PathVariable Long userId) {
         requireAdmin(me);
-        users.findById(userId).orElseThrow(() -> ApiException.notFound("tài khoản")).setDisabled(false);
+        User u = users.findById(userId).orElseThrow(() -> ApiException.notFound("tài khoản"));
+        if (u.getAccountType() != AccountType.ELDER && u.getEmail() == null) {
+            throw ApiException.conflict("account_deleted", "Tài khoản này đã bị xóa, không thể mở khóa lại.");
+        }
+        u.setDisabled(false);
         return ResponseEntity.noContent().build();
     }
 

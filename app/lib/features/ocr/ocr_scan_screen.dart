@@ -36,6 +36,8 @@ class _OcrScanScreenState extends ConsumerState<OcrScanScreen> {
   String? _status;
   bool _busy = false;
 
+  static const _maxOcrTextChars = 8000;
+
   Future<void> _scan(ImageSource source) async {
     final picked = await ImagePicker().pickImage(source: source, maxWidth: 2400, maxHeight: 2400, imageQuality: 92);
     if (picked == null) return;
@@ -50,7 +52,9 @@ class _OcrScanScreenState extends ConsumerState<OcrScanScreen> {
         ),
       ],
     );
-    final path = cropped?.path ?? picked.path;
+    // Abort if the user cancelled cropping rather than falling back to the uncropped full photo.
+    if (cropped == null) return;
+    final path = cropped.path;
     if (!mounted) return;
     setState(() {
       _busy = true;
@@ -67,15 +71,22 @@ class _OcrScanScreenState extends ConsumerState<OcrScanScreen> {
       await recognizer.close();
     }
     final filtered = removePersonalLines(text);
-    if (filtered.text.trim().isEmpty) {
+    var payload = filtered.text.trim();
+    if (payload.isEmpty) {
       _fail('Ảnh không có chữ đọc được. Hãy chụp gần và đủ sáng hơn.');
       return;
+    }
+    var truncated = false;
+    if (payload.length > _maxOcrTextChars) {
+      final cut = payload.lastIndexOf('\n', _maxOcrTextChars);
+      payload = (cut > _maxOcrTextChars ~/ 2 ? payload.substring(0, cut) : payload.substring(0, _maxOcrTextChars)).trim();
+      truncated = true;
     }
     if (!mounted) return;
     setState(() => _status = 'Đang tách thông tin thuốc...');
     List<ParsedItem> items;
     try {
-      items = await ref.read(ocrApiProvider).parse(widget.groupId, _type, filtered.text);
+      items = await ref.read(ocrApiProvider).parse(widget.groupId, _type, payload);
     } on AiUnavailable catch (e) {
       _fail(e.message, offerManual: true);
       return;
@@ -88,6 +99,11 @@ class _OcrScanScreenState extends ConsumerState<OcrScanScreen> {
       _busy = false;
       _status = null;
     });
+    if (truncated) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Văn bản quá dài, chỉ đọc 8.000 ký tự đầu. Hãy kiểm tra kỹ kết quả.')),
+      );
+    }
     final created = await Navigator.of(context).push<bool>(MaterialPageRoute(
       builder: (_) => OcrReviewScreen(
         groupId: widget.groupId,

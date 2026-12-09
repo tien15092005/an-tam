@@ -110,6 +110,7 @@ class MedicationTest extends IntegrationTest {
     @Test
     void invalidInputIsRejected() throws Exception {
         mvc.perform(json(as(owner, post(medsUrl())), "{\"name\":\"X\",\"times\":[]}")).andExpect(status().isBadRequest());
+        mvc.perform(json(as(owner, post(medsUrl())), "{\"name\":\"X\",\"times\":[null]}")).andExpect(status().isBadRequest());
         mvc.perform(json(as(owner, post(medsUrl())), "{\"name\":\"X\",\"times\":[\"25:00\"]}")).andExpect(status().isBadRequest());
         mvc.perform(json(as(owner, post(medsUrl())), "{\"name\":\"X\",\"times\":[\"08:00\"],\"daysOfWeek\":[8]}")).andExpect(status().isBadRequest());
         mvc.perform(json(as(owner, post(medsUrl())),
@@ -146,6 +147,20 @@ class MedicationTest extends IntegrationTest {
         // The old version ends yesterday and its dose log is untouched.
         assertThat(jdbc.queryForObject("SELECT end_date FROM medications WHERE id = ?", LocalDate.class, oldId)).isEqualTo(today.minusDays(1));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM dose_logs WHERE medication_id = ?", Integer.class, oldId)).isEqualTo(1);
+    }
+
+    @Test
+    void updatingWithScheduleChangeAndPastEndDateReturnsBadRequestInsteadOf500() throws Exception {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        Long oldId = create(AMLODIPIN.replace("\"daysOfWeek\":[]", "\"daysOfWeek\":[],\"startDate\":\"" + today.minusDays(7) + "\""));
+        logDose(oldId, today.minusDays(2));
+
+        String payload = AMLODIPIN.replace("\"20:00\",", "")
+                .replace("\"daysOfWeek\":[]",
+                        "\"daysOfWeek\":[],\"startDate\":\"" + today.minusDays(7) + "\",\"endDate\":\"" + today.minusDays(1) + "\"");
+        mvc.perform(json(as(owner, put("/api/groups/" + groupId + "/medications/" + oldId)), payload))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("validation"));
     }
 
     @Test

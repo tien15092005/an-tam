@@ -134,7 +134,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                 ]),
               ),
           const SizedBox(height: AppSpacing.md),
-          Text('Quản trị chỉ thấy số liệu tổng hợp và tài khoản, không xem được thuốc, ảnh, tin nhắn hay lịch uống.',
+          Text('Quản trị chỉ thấy số liệu tổng hợp và tài khoản, không xem được thuốc, ảnh hay lịch uống.',
               style: text.bodySmall),
         ]),
       ),

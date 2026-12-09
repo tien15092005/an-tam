@@ -1,5 +1,4 @@
 import 'package:app/domain/schedule_expander.dart';
-import 'package:app/features/elder/alarm_screen.dart' show doseMinuteOf;
 import 'package:app/reminder/alarm_channel.dart';
 import 'package:app/reminder/elder_schedule.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -104,5 +103,37 @@ void main() {
     final alarms = buildAlarms(s, DateTime(2026, 11, 9, 8), days: 2);
     expect(alarms.map((a) => a.at), [DateTime(2026, 11, 10, 17)]);
     expect(s.exercisesOn(day).single.done, isTrue);
+  });
+
+  test('ghostFollowUpAlarmIds cancels follow-ups for deleted, rescheduled, or answered slots only', () {
+    final at0800 = DateTime(2026, 11, 9, 8, 0);
+    final at0900 = DateTime(2026, 11, 9, 9, 0);
+    final at1700 = DateTime(2026, 11, 9, 17, 0);
+    final at2000 = DateTime(2026, 11, 9, 20, 0);
+
+    final f0800 = alarmIdForMinute(at0800) - followUpOffset; // deleted/rescheduled away from 08:00
+    final f0900 = alarmIdForMinute(at0900) - followUpOffset; // active med due at 09:00
+    final f1700 = alarmIdForMinute(at1700) - followUpOffset; // active exercise due at 17:00
+    final f2000 = alarmIdForMinute(at2000) - followUpOffset; // answered med at 20:00
+    final sched0800 = alarmIdForMinute(at0800); // schedule id (>= scheduleIdBase) ignored
+    const adHocId = 12345; // non-schedule id ignored
+
+    final synced = ElderSchedule(
+      callName: 'Bà Lan',
+      version: 2,
+      meds: [med(1, 'Amlodipin', ['09:00', '20:00'])],
+      exercises: [walk(time: '17:00')],
+      logs: {doseKey(1, at2000): 'TAKEN'},
+    );
+
+    final ghosts = ghostFollowUpAlarmIds(synced, [f0800, f0900, f1700, f2000, sched0800, adHocId]);
+    expect(ghosts, [f0800, f2000]..sort());
+
+    // When all meds & exercises are deleted (version >= 0, empty schedule), every follow-up is cancelled.
+    const allDeleted = ElderSchedule(callName: 'Bà Lan', version: 3, meds: []);
+    expect(ghostFollowUpAlarmIds(allDeleted, [f0800, f0900, f1700]), [f0800, f0900, f1700]..sort());
+
+    // When schedule has never been loaded (ElderSchedule.empty), do not cancel follow-ups.
+    expect(ghostFollowUpAlarmIds(ElderSchedule.empty, [f0800, f0900]), isEmpty);
   });
 }

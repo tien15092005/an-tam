@@ -160,3 +160,144 @@ def test_decomposed_vietnamese_text_is_read_like_composed_text():
     import unicodedata
     text = "1. Thuốc bổ Mộc Hoa 500mg 2 hộp 90.000"
     assert parse("INVOICE", unicodedata.normalize("NFD", text)) == parse("INVOICE", text)
+
+
+# --- Clinical safety & PII regression tests (Mục tiêu 1) ---
+
+@pytest.mark.parametrize("text,expected_times,expected_dosage,expected_days", [
+    ("1. Metformin 500mg 60 viên\nSáng: 1 viên, Trưa: 0, Chiều: 0, Tối: 1 viên",
+     ["07:30", "20:00"], "1 viên", 30),
+    ("1. Metformin 500mg 60 viên\nSáng 1, Trưa 0, Tối 1",
+     ["07:30", "20:00"], "1 viên", 30),
+    ("1. Atorvastatin 20mg 30 viên\nSáng: 0 viên, Trưa: 0, Chiều: 0, Tối: 1 viên",
+     ["20:00"], "1 viên", 30),
+    ("1. Amlodipin 5mg 30 vien\nSang: 1, Trua: 0, Chieu: 0, Toi: 0",
+     ["07:30"], "1 viên", 30),
+    ("1. Metformin 500mg 30 viên\nSáng: 1, Trưa: -, Chiều: -, Tối: 1",
+     ["07:30", "20:00"], "1 viên", 15),
+])
+def test_zero_slot_hospital_tables_never_emit_zero_sessions(text, expected_times, expected_dosage, expected_days):
+    [item] = parse_prescription(text)
+    assert item["times"] == expected_times
+    assert item["dosage"] == expected_dosage
+    assert item["days"] == expected_days
+    assert item["uncertain"] == []
+
+
+def test_all_zero_sessions_emit_no_times_and_flag_uncertain():
+    [item] = parse_prescription("1. Metformin 500mg 30 viên\nSáng: 0, Trưa: 0, Chiều: 0, Tối: 0")
+    assert item["times"] == []
+    assert item["dosage"] is None
+    assert {"times", "dosage", "days"}.issubset(set(item["uncertain"]))
+
+
+@pytest.mark.parametrize("text,expected_dosage,expected_times,expected_days", [
+    ("Warfarin 2mg / Tối 3/4 viên", "3/4 viên", ["20:00"], None),
+    ("1. Warfarin 2mg 30 viên\nTối 3/4 viên", "3/4 viên", ["20:00"], 40),
+    ("1. Digoxin 0.25mg 10 viên\nSáng 1/3 viên", "1/3 viên", ["07:30"], 30),
+    ("1. Prednisolon 5mg 20 viên\nSáng 2/3 viên", "2/3 viên", ["07:30"], 30),
+    ("1. Prednisolon 5mg 30 viên\nSáng 3/2 viên", "3/2 viên", ["07:30"], 20),
+    ("1. Losartan 50mg 30 viên\nSáng ¾ viên", "3/4 viên", ["07:30"], 40),
+    ("1. Warfarin 2mg 30 viên\nNgày 1 lần, mỗi lần 3/4 viên", "3/4 viên", ["07:30"], 40),
+    ("1. Warfarin 2mg 30 viên\nUống 3/4 viên/lần, 1 lần/ngày", "3/4 viên", ["07:30"], 40),
+])
+def test_general_fractions_parse_exact_dosage_and_days(text, expected_dosage, expected_times, expected_days):
+    [item] = parse_prescription(text)
+    assert item["dosage"] == expected_dosage
+    assert item["times"] == expected_times
+    assert item["days"] == expected_days
+
+
+@pytest.mark.parametrize("text,expected_days", [
+    ("1. Paracetamol 500mg 20 viên\nUống khi sốt, dùng tới 4 ngày", 4),
+    ("1. Paracetamol 500mg 20 vien\nUong khi sot, dung toi 4 ngay", 4),
+    ("1. Amlodipin 5mg 30 viên\nĐổi sang loại mới", None),
+    ("1. Amlodipin 5mg 30 vien\nDoi sang loai moi", None),
+    ("1. Amlodipin 5mg 30 viên\nChuyển sang thuốc khác nếu ho khan", None),
+    ("1. Paracetamol 500mg 20 viên\nUống khi sốt, tối đa 4 viên/ngày", None),
+    ("1. Paracetamol 500mg 20 viên\nUống khi sốt, tối đa 4 lần/ngày", None),
+    ("1. Dầu tỏi 500mg 30 viên\nUống khi cần", None),
+    ("1. Amlodipin 5mg 30 viên\nTránh ánh sáng", None),
+    ("1. Paracetamol 500mg 20 viên\nChiêu với nước ấm khi sốt", None),
+])
+def test_homonym_collisions_and_prn_never_invent_times_or_dosage(text, expected_days):
+    [item] = parse_prescription(text)
+    assert item["times"] == []
+    assert item["dosage"] is None
+    assert item["days"] == expected_days
+    assert "times" in item["uncertain"]
+    assert "dosage" in item["uncertain"]
+
+
+@pytest.mark.parametrize("text,expected_times,expected_days", [
+    ("1. Metformin 500mg 30 viên\nSáng 1 viên, Tối 1/2 viên", ["07:30", "20:00"], 20),
+    ("Metformin 500mg 30 viên / Sáng 1 viên, Tối 1/2 viên", ["07:30", "20:00"], 20),
+    ("1. Metformin 500mg 30 viên\nSáng: 1 viên, Trưa: 0, Chiều: 0, Tối: 1/2 viên", ["07:30", "20:00"], 20),
+    ("1. Metformin 500mg 30 viên\nSáng 2 viên, Trưa 1 viên, Tối 1 viên", ["07:30", "11:30", "20:00"], 8),
+    ("1. Metformin 500mg\nSáng 1 viên, Tối 1/2 viên", ["07:30", "20:00"], None),
+])
+def test_asymmetric_session_dosages_force_caregiver_review(text, expected_times, expected_days):
+    [item] = parse_prescription(text)
+    assert item["dosage"] is None
+    assert item["times"] == expected_times
+    assert item["days"] == expected_days
+    assert "dosage" in item["uncertain"]
+    assert item["confidence"] < 0.85
+
+
+def test_multiline_pii_headers_drop_following_value_lines():
+    text = (
+        "ĐƠN THUỐC\n"
+        "Họ và tên:\n"
+        "NGUYỄN VĂN AN\n"
+        "Địa chỉ:\n"
+        "12 Lê Lợi, Q1\n"
+        "Bệnh nhân:\n"
+        "TRẦN THỊ BÌNH\n"
+        "1. Amlodipin 5mg 30 viên\n"
+        "Sáng 1 viên"
+    )
+    kept = remove_personal_lines(text)
+    for leaked in ("Họ và tên", "NGUYỄN VĂN AN", "Địa chỉ", "12 Lê Lợi", "Bệnh nhân", "TRẦN THỊ BÌNH"):
+        assert leaked not in kept
+    assert "Amlodipin 5mg 30 viên" in kept
+    [item] = parse("PRESCRIPTION", text)
+    assert full_name(item) == "Amlodipin 5mg"
+    assert item["times"] == ["07:30"] and item["dosage"] == "1 viên"
+
+
+def test_multiline_pii_edge_cases_and_inline_vn_labels():
+    text = (
+        "Họ và tên:\n"
+        "Địa chỉ:\n"
+        "12 Lô B, Q1\n"
+        "Khoa Nội - BN: Lê Văn D\n"
+        "Thẻ khám | Mã BHYT: DN4790123456\n"
+        "Số thẻ BHYT: HC401\n"
+        "Liên hệ Số ĐT: 0912345678\n"
+        "Khách lẻ - SĐT: 0987654321\n"
+        "Bệnh chính ICD: I10 Tăng huyết áp\n"
+        "Chẩn đoán (ICD-10): E11.9\n"
+        "Người kê đơn: BS. Trần Văn E\n"
+        "Ký tên: Bác sĩ Phạm Thị F\n"
+        "Địa chỉ:\n"
+        "1. Losartan 50mg 30 viên\n"
+        "Sáng 1 viên"
+    )
+    kept = remove_personal_lines(text)
+    for leaked in ("Lô B", "Lê Văn D", "BHYT", "0912", "0987", "ICD", "Trần Văn E", "Phạm Thị F"):
+        assert leaked not in kept
+    # An empty PII header directly above a real drug line must NOT drop the drug line.
+    assert "Losartan 50mg 30 viên" in kept
+
+
+def test_evaluation_set_meets_accuracy_floor():
+    from evaluation.evaluate import FIELDS, evaluate
+    result = evaluate("all")
+    assert result["count"] >= 30
+    for doc_type, counts in result["by_type"].items():
+        assert counts["invented"] == 0, f"{doc_type} invented dosage or times"
+        assert counts["predicted"] == counts["matched"], f"{doc_type} predicted extra items"
+        assert counts["matched"] / counts["expected"] >= 0.95, f"{doc_type} recall below 95%"
+        for field in FIELDS:
+            assert counts[field] / counts["matched"] >= 0.95, f"{doc_type}.{field} accuracy below 95%"
